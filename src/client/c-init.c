@@ -905,6 +905,8 @@ int client_failed(void)
 void client_init(void)
 {
 	bool done = 0;
+	bool asked_server = FALSE;
+	char last_server[160];
 
 	/* Setup the file paths */
 	/*init_stuff(); -- Moved elsewhere */
@@ -941,6 +943,13 @@ void client_init(void)
 		/* Query metaserver */
 		if (!get_server_name())
 			quit("No server specified.");
+
+		/* Remember it as typed (e.g. "localhost", "192.168.1.20:18346") */
+		asked_server = TRUE;
+		if (server_port != 18346)
+			strnfmt(last_server, sizeof(last_server), "%s:%d", server_name, server_port);
+		else
+			my_strcpy(last_server, server_name, sizeof(last_server));
 	}
 
 	/* Fix "localhost" */
@@ -958,10 +967,13 @@ void client_init(void)
 	get_char_name();
 
 	/* Create a "caller" socket which makes the TCP connection */
-	if (call_server(server_name, server_port) == -1) 
+	if (call_server(server_name, server_port) == -1)
 	{
 		quit("That server either isn't up, or you mistyped the hostname.\n");
 	}
+
+	/* Offer the same server next time */
+	if (asked_server) conf_set_string("MAngband", "last_host", last_server);
 
 	/* Init setup */
 	Setup_loop();

@@ -40,11 +40,8 @@ void choose_name(void)
 		break;
 	}
 
-#ifdef MOBILE_UI
 	/* Save entered name to config file */
-	/* TODO: maybe do it on all platforms? */
 	conf_set_string("MAngband", "nick", nick);
-#endif
 
 	/* Pad the name (to clear junk) */
 	sprintf(tmp, "%-15.15s", nick);
@@ -93,11 +90,8 @@ void enter_password(void)
 		break;
 	}
 
-#ifdef MOBILE_UI
-	/* Save entered password to config file */
-	/* TODO: maybe do it on all platforms? */
+	/* Save entered password to config file, to offer it next time */
 	conf_set_string("MAngband", "pass", pass);
-#endif
 
 	/* Pad the name (to clear junk) 
 	sprintf(tmp, "%-15.15s", pass); */
@@ -575,8 +569,8 @@ static bool enter_server_name(void)
 	/* Move cursor */
 	move_cursor(5, 1);
 
-	/* Default */
-	strcpy(server_name, "localhost");
+	/* Default: the last server we connected to */
+	my_strcpy(server_name, conf_get_string("MAngband", "last_host", "localhost"), sizeof(server_name));
 
 	/* Ask for server name */
 	result = askfor_aux(server_name, MAX_COLS, 0);
