@@ -77,7 +77,7 @@ N:1:of Galadriel
 I:39:4:10
 W:5:5:10:10000
 P:0:1d1:0:0:0
-F:ACTIVATE | SEE_INVIS | HOLD_LIFE | REGEN | SPEED |
+F:ACTIVATE | SEE_INVIS | HOLD_LIFE | REGEN | SPEED | SLOW_DIGEST |
 F:TELEPATHY | FEATHER | FREE_ACT |
 F:IM_FIRE | IM_COLD | IM_ELEC | IM_ACID | RES_POIS |
 F:RES_NETHR | RES_BLIND | RES_DISEN | RES_FEAR |
@@ -86,7 +86,7 @@ F:RES_SHARD | RES_NEXUS | RES_CHAOS |
 F:SUST_STR | SUST_DEX | SUST_CON | 
 F:SUST_INT | SUST_WIS | SUST_CHR | 
 F:INSTA_ART
-A:ILLUMINATION:10:10
+A:WOR:200:0
 D:A small crystal phial, with the light of Earendil's Star contained inside.  
 D:Its light is imperishable, and near it darkness cannot endure.
 
