@@ -27,6 +27,7 @@ void cmd_custom(byte i)
 	cptr prompt;
 	char entry[60];
 	bool need_second, need_target;
+	bool projected = FALSE;
 	byte second_item_tester = 0;
 
 	/* Byte is always 0, check if its > max */
@@ -190,6 +191,7 @@ void cmd_custom(byte i)
 			indoff = cc_ptr->tval * SPELLS_PER_BOOK;
 		}
 		advance_prompt();
+		projected = (spell >= SPELL_PROJECTED);
 		if (cc_ptr->flag & COMMAND_SPELL_INDEX)
 		{
 			value = index - indoff;
@@ -287,8 +289,10 @@ void cmd_custom(byte i)
 	}
 
 
-	/* Remember a spell, so it can be cast again (controller LB) */
-	if ((cc_ptr->flag & COMMAND_NEED_SPELL) && !need_second)
+	/* Remember an aimed attack spell, so it can be cast again (controller LB).
+	 * Spells without a target (heal, detect...) and spells projected onto
+	 * friends don't replace it. */
+	if ((cc_ptr->flag & COMMAND_NEED_SPELL) && need_target && !need_second && !projected)
 	{
 		last_spell.cmd = i;
 		last_spell.item = item;
