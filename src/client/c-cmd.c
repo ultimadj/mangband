@@ -319,7 +319,9 @@ char cmd_cast_key(void)
 	{
 		custom_command_type *cc_ptr = &custom_command[i];
 
+		/* Casting can take a target; studying ('G') can't */
 		if ((cc_ptr->flag & COMMAND_TEST_SPELL) && (cc_ptr->flag & COMMAND_SPELL_BOOK) &&
+		    (cc_ptr->flag & COMMAND_TARGET_ALLOW) &&
 		    (cc_ptr->tval == c_info[pclass].spell_book))
 			return cc_ptr->m_catch;
 	}
