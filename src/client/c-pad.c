@@ -28,7 +28,7 @@ struct pad_binding
 {
 	cptr name;    	/* Config file key */
 	u32b button;  	/* Button */
-	bool lt;      	/* Only while LT is held */
+	bool mod;     	/* Only while the modifier (LB) is held */
 	cptr def;     	/* Default keys */
 	char keys[40];	/* Actual keys */
 };
@@ -39,9 +39,9 @@ static pad_binding pad_bind[] =
 	{ "b",        PAD_B,      FALSE, "\\e",        "" },
 	{ "x",        PAD_X,      FALSE, "f1*t",       "" },
 	{ "y",        PAD_Y,      FALSE, "{items}",    "" },
-	{ "lb",       PAD_LB,     FALSE, "{recast}",   "" },
-	{ "lt_lb",    PAD_LB,     TRUE,  "m",          "" },
-	{ "rb",       PAD_RB,     FALSE, "*",          "" },
+	{ "lt",       PAD_LT,     FALSE, "*",          "" },
+	{ "rt",       PAD_RT,     FALSE, "{recast}",   "" },
+	{ "rb",       PAD_RB,     FALSE, "m",          "" },
 	{ "back",     PAD_BACK,   FALSE, "C",          "" },
 	{ "start",    PAD_START,  FALSE, "{commands}", "" },
 	{ "l3",       PAD_L3,     FALSE, "l",          "" },
@@ -50,13 +50,16 @@ static pad_binding pad_bind[] =
 	{ "down",     PAD_DDOWN,  FALSE, ">",          "" },
 	{ "left",     PAD_DLEFT,  FALSE, "q1",         "" },
 	{ "right",    PAD_DRIGHT, FALSE, "r1",         "" },
-	{ "lt_up",    PAD_DUP,    TRUE,  "A9",         "" },
-	{ "lt_down",  PAD_DDOWN,  TRUE,  "R",          "" },
-	{ "lt_left",  PAD_DLEFT,  TRUE,  "r9",         "" },
-	{ "lt_right", PAD_DRIGHT, TRUE,  "E",          "" },
+	{ "lb_up",    PAD_DUP,    TRUE,  "A9",         "" },
+	{ "lb_down",  PAD_DDOWN,  TRUE,  "R",          "" },
+	{ "lb_left",  PAD_DLEFT,  TRUE,  "r9",         "" },
+	{ "lb_right", PAD_DRIGHT, TRUE,  "E",          "" },
 };
 
-/* Prefixes for LT + stick (run), right stick (alter), right stick held (tunnel) */
+/* Held for the second layer: LB + stick runs, LB + D-pad more quick-slots */
+#define PAD_MOD PAD_LB
+
+/* Prefixes for LB + stick (run), right stick (alter), right stick held (tunnel) */
 static char pad_run_prefix[8] = ".";
 static char pad_alter_prefix[8] = "+";
 static char pad_tunnel_prefix[8] = "T";
@@ -167,7 +170,7 @@ static void pad_dir_key(int dir, u32b buttons, bool first)
 	switch (pad_ctx)
 	{
 		case PAD_CTX_PLAY:
-			if (buttons & PAD_LT) pad_keys(pad_run_prefix);
+			if (buttons & PAD_MOD) pad_keys(pad_run_prefix);
 			pad_key(d);
 			break;
 
@@ -232,7 +235,7 @@ static void pad_direction(int dir, u32b buttons, u32b now)
 	if (play)
 	{
 		/* Running happens once per push */
-		if (buttons & PAD_LT) return;
+		if (buttons & PAD_MOD) return;
 
 		/* Never queue up moves */
 		if (!pad_queue_empty()) return;
@@ -259,12 +262,12 @@ static void pad_button(u32b b, u32b held)
 	{
 		case PAD_CTX_PLAY:
 		{
-			/* LT layer first, then the normal binding */
-			if (held & PAD_LT)
+			/* Modifier layer first, then the normal binding */
+			if (held & PAD_MOD)
 			{
 				for (i = 0; i < N_ELEMENTS(pad_bind); i++)
 				{
-					if (pad_bind[i].lt && pad_bind[i].button == b)
+					if (pad_bind[i].mod && pad_bind[i].button == b)
 					{
 						pad_keys(pad_bind[i].keys);
 						return;
@@ -273,7 +276,7 @@ static void pad_button(u32b b, u32b held)
 			}
 			for (i = 0; i < N_ELEMENTS(pad_bind); i++)
 			{
-				if (!pad_bind[i].lt && pad_bind[i].button == b)
+				if (!pad_bind[i].mod && pad_bind[i].button == b)
 				{
 					pad_keys(pad_bind[i].keys);
 					return;
@@ -310,7 +313,7 @@ static void pad_button(u32b b, u32b held)
 
 		case PAD_CTX_DIR:
 			if (b == PAD_A) pad_key('t');
-			else if (b == PAD_RB) pad_key('*');
+			else if (b == PAD_LT) pad_key('*');
 			else if (b == PAD_B) pad_key(ESCAPE);
 			break;
 
