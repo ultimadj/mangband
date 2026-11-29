@@ -4,6 +4,18 @@
 
 char* item_prompt(cptr prompt, int item, int amt);
 
+/* The last spell cast, for "cast again" */
+static struct
+{
+	bool valid;
+	byte cmd;
+	int item;
+	char dir;
+	s32b value;
+	byte tval, sval;	/* Spellbook, to notice it moved */
+	char entry[60];
+} last_spell;
+
 /* Handle custom commands */
 #define advance_prompt() prompt = prompt + strlen(prompt) + 1
 void cmd_custom(byte i)
@@ -275,7 +287,52 @@ void cmd_custom(byte i)
 	}
 
 
+	/* Remember a spell, so it can be cast again (controller LB) */
+	if ((cc_ptr->flag & COMMAND_NEED_SPELL) && !need_second)
+	{
+		last_spell.cmd = i;
+		last_spell.item = item;
+		last_spell.dir = dir;
+		last_spell.value = value;
+		last_spell.tval = (item >= 0) ? inventory[item].tval : 0;
+		last_spell.sval = (item >= 0) ? inventory[item].sval : 0;
+		my_strcpy(last_spell.entry, entry, sizeof(last_spell.entry));
+		last_spell.valid = TRUE;
+	}
+
 	send_custom_command(i, item, dir, value, entry);
+}
+
+/*
+ * Cast the last spell again, re-targeting if it was aimed at a target:
+ * the old target if it is still valid, else the nearest monster.
+ * Returns FALSE if there is no spell to repeat.
+ */
+bool cmd_cast_again(void)
+{
+	char entry[60];
+
+	if (!last_spell.valid) return FALSE;
+
+	/* The spellbook moved or is gone */
+	if (last_spell.item >= 0 &&
+	    (inventory[last_spell.item].tval != last_spell.tval ||
+	     inventory[last_spell.item].sval != last_spell.sval))
+	{
+		last_spell.valid = FALSE;
+		return FALSE;
+	}
+
+	if (last_spell.dir == 5)
+	{
+		Send_target_interactive(TARGET_KILL, 0);
+		Send_target_interactive(TARGET_KILL, 't');
+	}
+
+	my_strcpy(entry, last_spell.entry, sizeof(entry));
+	send_custom_command(last_spell.cmd, last_spell.item, last_spell.dir,
+		last_spell.value, entry);
+	return TRUE;
 }
 /* Handle all commands */
 void process_command()
@@ -316,6 +373,17 @@ void process_command()
 	if (command_cmd == PAD_KEY_ITEMS)
 	{
 		pad_item_menu();
+		return;
+	}
+
+	/* Controller: cast the last spell again (or choose one) */
+	if (command_cmd == PAD_KEY_RECAST)
+	{
+		if (!cmd_cast_again())
+		{
+			command_cmd = 'm';
+			process_command();
+		}
 		return;
 	}
 

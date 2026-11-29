@@ -20,7 +20,8 @@ void (*pad_voice_stop_hook)(void) = NULL;
 /*
  * Play-mode bindings. Each can be changed in the [Controller] section of
  * the config file. Escapes: \e = Escape, \r = Enter, ^X = Ctrl-X,
- * {items} = item action menu, {commands} = command menu.
+ * {items} = item action menu, {commands} = command menu,
+ * {recast} = cast the last spell again (or choose one).
  */
 typedef struct pad_binding pad_binding;
 struct pad_binding
@@ -38,7 +39,8 @@ static pad_binding pad_bind[] =
 	{ "b",        PAD_B,      FALSE, "\\e",        "" },
 	{ "x",        PAD_X,      FALSE, "f1*t",       "" },
 	{ "y",        PAD_Y,      FALSE, "{items}",    "" },
-	{ "lb",       PAD_LB,     FALSE, "m",          "" },
+	{ "lb",       PAD_LB,     FALSE, "{recast}",   "" },
+	{ "lt_lb",    PAD_LB,     TRUE,  "m",          "" },
 	{ "rb",       PAD_RB,     FALSE, "*",          "" },
 	{ "back",     PAD_BACK,   FALSE, "C",          "" },
 	{ "start",    PAD_START,  FALSE, "{commands}", "" },
@@ -89,6 +91,7 @@ static void pad_unescape(char *dst, size_t len, cptr src)
 		else if (src[0] == '^' && src[1]) { dst[n++] = KTRL(src[1]); src += 2; }
 		else if (!strncmp(src, "{items}", 7)) { dst[n++] = PAD_KEY_ITEMS; src += 7; }
 		else if (!strncmp(src, "{commands}", 10)) { dst[n++] = PAD_KEY_CMDS; src += 10; }
+		else if (!strncmp(src, "{recast}", 8)) { dst[n++] = PAD_KEY_RECAST; src += 8; }
 		else dst[n++] = *src++;
 	}
 	dst[n] = '\0';
