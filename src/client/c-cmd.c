@@ -308,6 +308,25 @@ void cmd_custom(byte i)
 }
 
 /*
+ * The command that casts from this class's books: 'm' for magic books,
+ * 'p' for prayer books (whatever the server calls them).
+ */
+char cmd_cast_key(void)
+{
+	int i;
+
+	for (i = 0; i < custom_commands; i++)
+	{
+		custom_command_type *cc_ptr = &custom_command[i];
+
+		if ((cc_ptr->flag & COMMAND_TEST_SPELL) && (cc_ptr->flag & COMMAND_SPELL_BOOK) &&
+		    (cc_ptr->tval == c_info[pclass].spell_book))
+			return cc_ptr->m_catch;
+	}
+	return 'm';
+}
+
+/*
  * Cast the last spell again, re-targeting if it was aimed at a target:
  * the old target if it is still valid, else the nearest monster.
  * Returns FALSE if there is no spell to repeat.
@@ -385,9 +404,17 @@ void process_command()
 	{
 		if (!cmd_cast_again())
 		{
-			command_cmd = 'm';
+			command_cmd = cmd_cast_key();
 			process_command();
 		}
+		return;
+	}
+
+	/* Controller: cast a spell or prayer, whichever this class uses */
+	if (command_cmd == PAD_KEY_CAST)
+	{
+		command_cmd = cmd_cast_key();
+		process_command();
 		return;
 	}
 

@@ -17,9 +17,10 @@
 #define PAD_KEY_CMDS    '\x96'	/* Open the command menu (with voice) */
 #define PAD_KEY_VOICE   '\x97'	/* A voice phrase is waiting */
 #define PAD_KEY_RECAST  '\x98'	/* Cast the last spell again */
+#define PAD_KEY_CAST    '\x99'	/* Cast a spell or prayer (by class) */
 
 #define is_pad_key(K) \
-	((byte)(K) >= (byte)PAD_KEY_UP && (byte)(K) <= (byte)PAD_KEY_RECAST)
+	((byte)(K) >= (byte)PAD_KEY_UP && (byte)(K) <= (byte)PAD_KEY_CAST)
 
 /*
  * Input contexts: what kind of prompt is waiting for input.
@@ -102,7 +103,8 @@ extern void pad_item_menu(void);
 /* Command menu with voice search (Start button), in c-cmd0.c */
 extern char do_cmd_voice_menu(void);
 
-/* Cast the last spell again (LB), in c-cmd.c */
+/* Cast the last spell again; the cast/pray key for this class (c-cmd.c) */
 extern bool cmd_cast_again(void);
+extern char cmd_cast_key(void);
 
 #endif /* INCLUDED_C_PAD_H */
