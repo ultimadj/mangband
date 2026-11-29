@@ -591,132 +591,13 @@ static bool enter_server_name(void)
 }
 
 /*
- * Have the player choose a server from the list given by the
- * metaserver.
+ * Have the player choose a server.  Our servers are not listed on the
+ * metaserver (and querying it just times out), so ask for one directly.
  */
 bool get_server_name(void)
 {
-	int i, j, y, srvnum, bytes, offsets[20];
-	bool server, info;
-	char buf[8192], *ptr, c, out_val[160];
-	int ports[30];
-
 	/* Perhaps we already have a server name from config file ? */
 	if(strlen(server_name) > 0) return TRUE;
 
-	/* Message */
-	prt("Connecting to metaserver for server list....", 1, 1);
-
-	/* Make sure message is shown */
-	Term_fresh();
-
-	/* Connect to metaserver */
-	buf[0] = '\0';
-	bytes = call_metaserver(META_ADDRESS, 8802, buf, 8192);
-
-	/* Some kind of failure */
-	if (bytes <= 0)
-	{
-		return enter_server_name();
-	}
-
-	/* Start at the beginning */
-	ptr = buf;
-	i = y = srvnum  = 0;
-
-	/* Print each server */
-	while (ptr - buf < bytes)
-	{
-		/* Check for no entry */
-		if (strlen(ptr) <= 1)
-		{
-			/* Increment */
-			ptr++;
-
-			/* Next */
-			continue;
-		}
-		info = TRUE;
-		/* Save server entries */
-		if (*ptr == '%')
-		{
-			server = info = FALSE;
-
-			/* Save port */
-			ports[i] = atoi(ptr+1);
-		}
-		else if (*ptr != ' ')
-		{
-			server = TRUE;
-
-			/* Save offset */
-			offsets[i] = ptr - buf;
-
-			/* Format entry */
-			sprintf(out_val, "%c) %s", I2A(i), ptr);
-		}
-		else
-		{
-			server = FALSE;
-
-			/* Display notices */
-			sprintf(out_val, "%s", ptr);
-		}
-
-		if (info) {
-			/* Strip off offending characters */
-			out_val[strlen(out_val) - 1] = '\0';
-
-			/* Print this entry */
-			prt(out_val, y + 1, 1);
-
-			/* One more entry */
-			if (server) {
-				i++;
-				srvnum++;
-			}
-			y++;
-		}
-
-		/* Go to next metaserver entry */
-		ptr += strlen(ptr) + 1;
-
-		/* We can't handle more than 20 entries -- BAD */
-		if (i > 20) break;
-	}
-
-	/* Prompt */
-	prt("Choose a server to connect to (Q for manual entry): ", y + 2, 1);
-
-	/* Show onscreen keyboard */
-	Term_show_keyboard(0);
-
-	/* Ask until happy */
-	while (1)
-	{
-		/* Get a key */
-		c = inkey();
-
-		/* Check for quit */
-		if ((c == 'Q') || (c == 'q' && srvnum < 17))
-		{
-			return enter_server_name();
-		}
-
-		/* Index */
-		j = (islower(c) ? A2I(c) : -1);
-
-		/* Check for legality */
-		if (j >= 0 && j < i)
-			break;
-	}
-
-	/* Extract server name */
-	sscanf(buf + offsets[j], "%s", server_name);
-
-	/* Set port */
-	server_port = ports[j+1];
-
-	/* Success */
-	return TRUE;
+	return enter_server_name();
 }

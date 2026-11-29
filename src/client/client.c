@@ -115,7 +115,7 @@ static void show_help()
 	printf("Usage: %s [OPTIONS] [SERVER [PORT]]\n", argv0);
 	printf("\n");
 	printf("SERVER can be a hostname or an IPv4 address. PORT can also be supplied.\n");
-	printf("If SERVER is not specified, %s will try to find available servers via the metaserver.\n", argv0);
+	printf("If SERVER is not specified, %s will ask you for one.\n", argv0);
 	printf("\n");
 	printf("Options\n");
 	printf("  -mDISPLAY                 Pick display module. \n");

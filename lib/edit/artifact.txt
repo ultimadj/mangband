@@ -86,7 +86,7 @@ F:RES_SHARD | RES_NEXUS | RES_CHAOS |
 F:SUST_STR | SUST_DEX | SUST_CON | 
 F:SUST_INT | SUST_WIS | SUST_CHR | 
 F:INSTA_ART
-A:WOR:200:0
+A:WOR:50:0
 D:A small crystal phial, with the light of Earendil's Star contained inside.  
 D:Its light is imperishable, and near it darkness cannot endure.
 
