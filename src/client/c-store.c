@@ -142,6 +142,13 @@ static int get_stock(int *com_val, cptr pmt, int i, int j)
 	(void)sprintf(out_val, "(Items %c-%c, ESC to exit) %s",
 		I2A(i), I2A(j), pmt);
 
+	/* Controller: highlight the first item */
+	if (pad_used)
+	{
+		pad_row = i;
+		c_put_str(TERM_YELLOW, format("%c)", I2A(pad_row)), pad_row + 6, 0);
+	}
+
 	/* Ask until done */
 	old_ctx = pad_set_ctx(PAD_CTX_STOCK);
 	while (TRUE)

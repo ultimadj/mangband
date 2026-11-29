@@ -495,6 +495,13 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 		command_see = TRUE;
 	}
 
+	/* Controller: show the list with the first item highlighted */
+	if (pad_used && (inven || equip) && !done)
+	{
+		command_see = TRUE;
+		pad_row = 0;
+	}
+
 	/* Hack -- start out in "display" mode */
 	if (command_see)
 	{

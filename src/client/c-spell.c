@@ -217,6 +217,19 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 		print_spells(book);
 	}
 
+	/* Controller: show the list with the first spell highlighted */
+	if (pad_used)
+	{
+		if (!redraw)
+		{
+			redraw = TRUE;
+			Term_save();
+			print_spells(book);
+		}
+		pad_row = 0;
+		pad_spell_cursor(-1, pad_row);
+	}
+
 	/* Build a prompt (accept all spells) */
 	strnfmt(out_val, 78, "(%s %c-%c, *=List, ESC=exit) %s",
 		p, I2A(0), I2A(num - 1), prompt);
