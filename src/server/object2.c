@@ -2138,8 +2138,7 @@ static bool make_artifact_special(int Depth, object_type *o_ptr)
 		/* Skip "empty" artifacts */
 		if (!a_ptr->name) continue;
 
-		/* Cannot make an artifact twice */
-		if (a_ptr->cur_num) continue;
+		/* Artifacts are not unique: every character may find one */
 
 		/* XXX XXX Enforce minimum "depth" (loosely) */
 		if (a_ptr->level > Depth)
@@ -2222,8 +2221,7 @@ static bool make_artifact(int Depth, object_type *o_ptr)
 		/* Skip "empty" items */
 		if (!a_ptr->name) continue;
 
-		/* Cannot make an artifact twice */
-		if (a_ptr->cur_num) continue;
+		/* Artifacts are not unique: every character may find one */
 
 		/* Must have the correct fields */
 		if (a_ptr->tval != o_ptr->tval) continue;

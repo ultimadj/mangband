@@ -6245,7 +6245,6 @@ static cptr master_give_artifact(player_type *p_ptr, int a_idx)
 	int k_idx = lookup_kind(a_ptr->tval, a_ptr->sval);
 
 	if (!k_idx) return "That artifact has no base item";
-	if (a_ptr->cur_num) return "That artifact already exists in the world";
 
 	/* Create it (as monster_death does for Grond) */
 	invcopy(&forge, k_idx);
@@ -7271,8 +7270,8 @@ void do_cmd_dungeon_master(player_type *p_ptr, char query)
 			c_prt(p_ptr, TERM_WHITE, "Filter: ", j++, 60);
 			c_prt(p_ptr, (p_ptr->master_parm & FILT_WEAPON ? TERM_WHITE : TERM_L_WHITE ), "|)weapons only", j++, 60);
 			j++;
-			c_prt(p_ptr, TERM_L_DARK, "Grey name = owner;", j++, 60);
-			c_prt(p_ptr, TERM_L_DARK, "already exists", j++, 60);
+			c_prt(p_ptr, TERM_L_DARK, "Grey name = last", j++, 60);
+			c_prt(p_ptr, TERM_L_DARK, "player to own one", j++, 60);
 
 			break;
 		}
