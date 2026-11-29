@@ -56,20 +56,24 @@ static pad_binding pad_bind[] =
 	{ "lt_right", PAD_DRIGHT, TRUE,  "E",          "" },
 };
 
-/* Prefixes for LT + stick (run) and RT + stick (alter) */
+/* Prefixes for LT + stick (run), right stick (alter), right stick held (tunnel) */
 static char pad_run_prefix[8] = ".";
 static char pad_alter_prefix[8] = "+";
+static char pad_tunnel_prefix[8] = "T";
 
 /* Timing, in milliseconds */
 static int pad_move_delay = 200;	/* Hold this long before walking on */
 static int pad_move_repeat = 180;	/* Then one step this often */
 static int pad_menu_delay = 350;
 static int pad_menu_repeat = 110;
+static int pad_tunnel_delay = 450;	/* Hold the right stick this long to keep digging */
+static int pad_tunnel_repeat = 250;	/* Then one dig this often */
 
 /* State */
 static u32b pad_old_buttons = 0;
 static int pad_held_dir = 5;
 static int pad_held_rdir = 5;
+static u32b pad_rdir_next = 0;
 static u32b pad_dir_next = 0;
 static s16b pad_last_hp = -1;
 
@@ -112,8 +116,12 @@ void pad_init(void)
 	pad_unescape(pad_alter_prefix, sizeof(pad_alter_prefix),
 		conf_get_string("Controller", "alter", "+"));
 
+	pad_unescape(pad_tunnel_prefix, sizeof(pad_tunnel_prefix),
+		conf_get_string("Controller", "tunnel", "T"));
+
 	pad_move_delay = conf_get_int("Controller", "move_delay", pad_move_delay);
 	pad_move_repeat = conf_get_int("Controller", "move_repeat", pad_move_repeat);
+	pad_tunnel_repeat = conf_get_int("Controller", "tunnel_repeat", pad_tunnel_repeat);
 }
 
 int pad_set_ctx(int ctx)
@@ -385,11 +393,22 @@ void pad_update(u32b buttons, int ldir, int rdir, u32b now_ms)
 	}
 
 	/* Right stick: open/tunnel/disarm in that direction, without moving.
-	 * Once per push out of the center. */
-	if (pad_ctx == PAD_CTX_PLAY && rdir != 5 && pad_held_rdir == 5)
+	 * Once per push out of the center; held, it keeps tunnelling (a
+	 * repeated "alter" would open and close a door again). */
+	if (pad_ctx == PAD_CTX_PLAY && rdir != 5)
 	{
-		pad_keys(pad_alter_prefix);
-		pad_key(I2D(rdir));
+		if (pad_held_rdir == 5)
+		{
+			pad_keys(pad_alter_prefix);
+			pad_key(I2D(rdir));
+			pad_rdir_next = now_ms + pad_tunnel_delay;
+		}
+		else if ((s32b)(now_ms - pad_rdir_next) >= 0 && pad_queue_empty())
+		{
+			pad_keys(pad_tunnel_prefix);
+			pad_key(I2D(rdir));
+			pad_rdir_next = now_ms + pad_tunnel_repeat;
+		}
 	}
 	pad_held_rdir = rdir;
 
