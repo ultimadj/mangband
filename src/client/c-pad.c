@@ -69,6 +69,7 @@ static int pad_menu_repeat = 110;
 /* State */
 static u32b pad_old_buttons = 0;
 static int pad_held_dir = 5;
+static int pad_held_rdir = 5;
 static u32b pad_dir_next = 0;
 static s16b pad_last_hp = -1;
 
@@ -159,7 +160,6 @@ static void pad_dir_key(int dir, u32b buttons, bool first)
 	{
 		case PAD_CTX_PLAY:
 			if (buttons & PAD_LT) pad_keys(pad_run_prefix);
-			else if (buttons & PAD_RT) pad_keys(pad_alter_prefix);
 			pad_key(d);
 			break;
 
@@ -223,8 +223,8 @@ static void pad_direction(int dir, u32b buttons, u32b now)
 
 	if (play)
 	{
-		/* Run and alter happen once per push */
-		if (buttons & (PAD_LT | PAD_RT)) return;
+		/* Running happens once per push */
+		if (buttons & PAD_LT) return;
 
 		/* Never queue up moves */
 		if (!pad_queue_empty()) return;
@@ -384,6 +384,15 @@ void pad_update(u32b buttons, int ldir, int rdir, u32b now_ms)
 		pad_button(b, buttons);
 	}
 
+	/* Right stick: open/tunnel/disarm in that direction, without moving.
+	 * Once per push out of the center. */
+	if (pad_ctx == PAD_CTX_PLAY && rdir != 5 && pad_held_rdir == 5)
+	{
+		pad_keys(pad_alter_prefix);
+		pad_key(I2D(rdir));
+	}
+	pad_held_rdir = rdir;
+
 	/* Directions: the D-pad steers prompts too */
 	if (pad_ctx != PAD_CTX_PLAY)
 	{
@@ -399,6 +408,7 @@ void pad_release(void)
 {
 	pad_old_buttons = 0;
 	pad_held_dir = 5;
+	pad_held_rdir = 5;
 }
 
 
