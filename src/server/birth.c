@@ -904,6 +904,16 @@ static void player_outfit(player_type *p_ptr)
 		player_outfit_i(p_ptr, lookup_kind(TV_SCROLL, SV_SCROLL_WORD_OF_RECALL), 1, 0);
 	}
 
+	/* Give the Phial of Galadriel ("easy mode"; artifacts are not unique) */
+	i_ptr = &object_type_body;
+	invcopy(i_ptr, lookup_kind(TV_LITE, SV_LITE_GALADRIEL));
+	i_ptr->name1 = ART_GALADRIEL;
+	apply_magic(0, i_ptr, -1, TRUE, TRUE, TRUE);
+	i_ptr->origin = ORIGIN_BIRTH;
+	object_aware(p_ptr, i_ptr);
+	object_known(i_ptr);
+	(void)inven_carry(p_ptr, i_ptr);
+
 	/*
 	 * Give the DM (or all players, if this is dev. mode) some interesting stuff
 	 */
