@@ -376,6 +376,8 @@
     <ClCompile Include="..\..\src\client\c-files.c" />
     <ClCompile Include="..\..\src\client\c-init.c" />
     <ClCompile Include="..\..\src\client\c-inven.c" />
+    <ClCompile Include="..\..\src\client\c-pad.c" />
+    <ClCompile Include="..\..\src\client\voice-win.cpp" />
     <ClCompile Include="..\..\src\client\c-spell.c" />
     <ClCompile Include="..\..\src\client\c-store.c" />
     <ClCompile Include="..\..\src\client\c-tables.c" />
@@ -417,6 +419,7 @@
     <ClCompile Include="..\..\src\common\z-file.c" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\src\client\c-pad.h" />
     <ClInclude Include="..\..\src\client\grafmode.h" />
     <ClInclude Include="..\..\src\client\main-sdl2.h" />
     <ClInclude Include="..\..\src\client\sdl-font.h" />

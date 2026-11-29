@@ -895,6 +895,7 @@ static const panel_type menu_target =
 event_type menu_select(menu_type *menu, int *cursor, int no_handle)
 {
 	event_type ke;
+	int old_ctx = pad_set_ctx(PAD_CTX_MENU);
 
 	menu->cursor = *cursor;
 
@@ -966,6 +967,7 @@ event_type menu_select(menu_type *menu, int *cursor, int no_handle)
 			}
 		}
 	}
+	pad_set_ctx(old_ctx);
 	return ke;
 }
 

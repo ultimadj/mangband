@@ -201,6 +201,14 @@
 #include <commdlg.h>
 
 /*
+ * Game controller support (see "pad_win_poll()")
+ */
+#include <xinput.h>
+#include <math.h>
+#define PAD_TIMER_ID 0x5041
+static void pad_win_poll(void);
+
+/*
  * Include the support for loading bitmaps
  */
 #ifdef USE_GRAPHICS
@@ -2941,6 +2949,17 @@ LRESULT FAR PASCAL AngbandWndProc(HWND hWnd, UINT uMsg,
 			return 0;
 		}
 
+		/* Game controller */
+		case WM_TIMER:
+		{
+			if (wParam == PAD_TIMER_ID)
+			{
+				pad_win_poll();
+				return 0;
+			}
+			break;
+		}
+
 		case WM_GETMINMAXINFO:
 		{
 			lpmmi = (MINMAXINFO FAR *)lParam;
@@ -3682,9 +3701,194 @@ static void hook_plog(cptr str)
  * A lot of this function should be handled by actually calling
  * the "term_nuke()" function hook for each window.  XXX XXX XXX
  */
+/*** Game controller (XInput) ***/
+
+/*
+ * The XInput DLL is loaded at run time, so the client still starts on
+ * systems without it. All four controller slots are polled from a timer,
+ * so a controller can be connected at any time; empty slots are only
+ * re-checked once a second, as Microsoft recommends.
+ */
+
+#define PAD_TICK_MS 16
+#define PAD_STICK_DEADZONE 7849		/* XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE */
+#define PAD_TRIGGER_THRESHOLD 30
+
+typedef DWORD (WINAPI *pad_get_state_f)(DWORD, XINPUT_STATE *);
+typedef DWORD (WINAPI *pad_set_state_f)(DWORD, XINPUT_VIBRATION *);
+
+static pad_get_state_f pad_get_state = NULL;
+static pad_set_state_f pad_set_state = NULL;
+static int pad_slot = -1;		/* Slot in use, or -1 */
+static int pad_fixed_slot = -1;		/* From config: always use this slot */
+static bool pad_background = FALSE;	/* From config: act while unfocused */
+static DWORD pad_next_scan = 0;
+static DWORD pad_rumble_until = 0;
+
+#ifdef _MSC_VER
+/* Voice recognition (voice-win.cpp) */
+extern bool voice_win_listen(const char **phrases, int num);
+extern void voice_win_stop(void);
+extern void voice_win_poll(void);
+extern void voice_win_shutdown(void);
+#endif
+
+/* Keypad direction (1-9, 5 = centered) of a stick */
+static int pad_stick_dir(SHORT x, SHORT y)
+{
+	double a;
+	int sector;
+	static const int dirs[8] = { 6, 9, 8, 7, 4, 1, 2, 3 };
+
+	if ((long)x * x + (long)y * y < (long)PAD_STICK_DEADZONE * PAD_STICK_DEADZONE)
+		return 5;
+
+	/* 8 sectors of 45 degrees, starting from "right" */
+	a = atan2((double)y, (double)x) * 180.0 / 3.14159265358979;
+	if (a < 0) a += 360.0;
+	sector = ((int)((a + 22.5) / 45.0)) % 8;
+	return dirs[sector];
+}
+
+static void pad_win_rumble(int strength, int ms)
+{
+	XINPUT_VIBRATION vib;
+
+	if (!pad_set_state || pad_slot < 0) return;
+	vib.wLeftMotorSpeed = (WORD)strength;
+	vib.wRightMotorSpeed = (WORD)strength;
+	pad_set_state(pad_slot, &vib);
+	pad_rumble_until = GetTickCount() + ms;
+}
+
+/* Does one of our windows have the focus? */
+static bool pad_have_focus(void)
+{
+	DWORD pid = 0;
+	HWND fg = GetForegroundWindow();
+
+	if (!fg) return FALSE;
+	GetWindowThreadProcessId(fg, &pid);
+	return (pid == GetCurrentProcessId());
+}
+
+static void pad_win_poll(void)
+{
+	XINPUT_STATE st;
+	XINPUT_GAMEPAD *g = &st.Gamepad;
+	DWORD now = GetTickCount();
+	u32b buttons = 0;
+	int i;
+
+#ifdef _MSC_VER
+	voice_win_poll();
+#endif
+
+	if (!pad_get_state) return;
+
+	/* Stop a rumble */
+	if (pad_rumble_until && (LONG)(now - pad_rumble_until) >= 0)
+	{
+		pad_win_rumble(0, 0);
+		pad_rumble_until = 0;
+	}
+
+	/* Look for a controller */
+	if (pad_slot < 0)
+	{
+		if ((LONG)(now - pad_next_scan) < 0) return;
+		pad_next_scan = now + 1000;
+		for (i = 0; i < XUSER_MAX_COUNT; i++)
+		{
+			if (pad_fixed_slot >= 0 && i != pad_fixed_slot) continue;
+			if (pad_get_state(i, &st) == ERROR_SUCCESS)
+			{
+				pad_slot = i;
+				break;
+			}
+		}
+		if (pad_slot < 0) return;
+	}
+
+	/* Read it; let go of everything if it was disconnected */
+	if (pad_get_state(pad_slot, &st) != ERROR_SUCCESS)
+	{
+		pad_slot = -1;
+		pad_release();
+		return;
+	}
+
+	/* Ignore it while another program has the focus */
+	if (!pad_background && !pad_have_focus())
+	{
+		pad_release();
+		return;
+	}
+
+	if (g->wButtons & XINPUT_GAMEPAD_A) buttons |= PAD_A;
+	if (g->wButtons & XINPUT_GAMEPAD_B) buttons |= PAD_B;
+	if (g->wButtons & XINPUT_GAMEPAD_X) buttons |= PAD_X;
+	if (g->wButtons & XINPUT_GAMEPAD_Y) buttons |= PAD_Y;
+	if (g->wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER) buttons |= PAD_LB;
+	if (g->wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER) buttons |= PAD_RB;
+	if (g->wButtons & XINPUT_GAMEPAD_BACK) buttons |= PAD_BACK;
+	if (g->wButtons & XINPUT_GAMEPAD_START) buttons |= PAD_START;
+	if (g->wButtons & XINPUT_GAMEPAD_LEFT_THUMB) buttons |= PAD_L3;
+	if (g->wButtons & XINPUT_GAMEPAD_RIGHT_THUMB) buttons |= PAD_R3;
+	if (g->wButtons & XINPUT_GAMEPAD_DPAD_UP) buttons |= PAD_DUP;
+	if (g->wButtons & XINPUT_GAMEPAD_DPAD_DOWN) buttons |= PAD_DDOWN;
+	if (g->wButtons & XINPUT_GAMEPAD_DPAD_LEFT) buttons |= PAD_DLEFT;
+	if (g->wButtons & XINPUT_GAMEPAD_DPAD_RIGHT) buttons |= PAD_DRIGHT;
+	if (g->bLeftTrigger > PAD_TRIGGER_THRESHOLD) buttons |= PAD_LT;
+	if (g->bRightTrigger > PAD_TRIGGER_THRESHOLD) buttons |= PAD_RT;
+
+	pad_update(buttons, pad_stick_dir(g->sThumbLX, g->sThumbLY),
+		pad_stick_dir(g->sThumbRX, g->sThumbRY), (u32b)now);
+}
+
+static void pad_win_init(void)
+{
+	HMODULE dll = LoadLibrary("xinput1_4.dll");
+
+	if (!dll) dll = LoadLibrary("xinput9_1_0.dll");
+	if (dll)
+	{
+		pad_get_state = (pad_get_state_f)GetProcAddress(dll, "XInputGetState");
+		pad_set_state = (pad_set_state_f)GetProcAddress(dll, "XInputSetState");
+		pad_rumble_hook = pad_win_rumble;
+	}
+
+	pad_fixed_slot = conf_get_int("Controller", "slot", -1);
+	pad_background = conf_get_int("Controller", "background", 0) ? TRUE : FALSE;
+
+#ifdef _MSC_VER
+	if (conf_get_int("Controller", "voice", 1))
+	{
+		pad_voice_listen_hook = voice_win_listen;
+		pad_voice_stop_hook = voice_win_stop;
+	}
+#endif
+
+	/* Poll from the main window's timer */
+	SetTimer(win_data[0].w, PAD_TIMER_ID, PAD_TICK_MS, NULL);
+}
+
+static void pad_win_shutdown(void)
+{
+	if (win_data[0].w) KillTimer(win_data[0].w, PAD_TIMER_ID);
+	if (pad_rumble_until) pad_win_rumble(0, 0);
+#ifdef _MSC_VER
+	voice_win_shutdown();
+#endif
+}
+
+
 static void hook_quit(cptr str)
 {
 	int i;
+
+	/* Stop the controller and voice recognition */
+	pad_win_shutdown();
 
 #ifdef USE_SOUND
 	int j;
@@ -3937,6 +4141,9 @@ int FAR PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrevInst,
 
 	/* Prepare the windows */
 	init_windows();
+
+	/* Game controller */
+	pad_win_init();
 
 	/* Set the system suffix */
 	ANGBAND_SYS = "win";

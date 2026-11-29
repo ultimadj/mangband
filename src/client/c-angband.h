@@ -27,6 +27,11 @@
 #include "c-externs.h"
 
 /*
+ * Include game controller support.
+ */
+#include "c-pad.h"
+
+/*
  * Include new ui interface.
  */
 #include "ui.h"

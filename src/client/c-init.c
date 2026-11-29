@@ -924,6 +924,9 @@ void client_init(void)
 	/* Set the default "quit hook" */
 	if (quit_aux == NULL) quit_aux = quit_hook;
 
+	/* Controller button bindings */
+	pad_init();
+
 	/* Default server host and port */
 	server_port = conf_get_int("MAngband", "port", 18346);
 	my_strcpy(server_name, conf_get_string("MAngband", "host", ""), sizeof(server_name));

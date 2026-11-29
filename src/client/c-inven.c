@@ -339,6 +339,26 @@ byte c_secondary_tester(int item)
 	}
 }
 
+/* Controller: number of rows in the displayed item list */
+static int pad_item_rows(void)
+{
+	int j;
+	for (j = 0; j < 23 && inven_out_index[j] >= 0; j++) ;
+	return j;
+}
+
+/* Controller: highlight the item list row under the cursor */
+static void pad_item_cursor(int row)
+{
+	char label[3];
+
+	if (row < 0 || row >= pad_item_rows()) return;
+
+	strnfmt(label, sizeof(label), "%c)", index_to_label(inven_out_index[row]));
+	if (command_gap > 0) Term_putch(command_gap - 1, row + 1, TERM_YELLOW, '>');
+	Term_putstr(command_gap, row + 1, -1, TERM_YELLOW, label);
+}
+
 bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 {
 	char	n1, n2, which = ' ';
@@ -347,18 +367,22 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 	int	k, i1, i2, e1, e2;
 	bool	ver, done, item;
 	bool	equip_up, inven_up, window_up;
-	
+
 	bool allow_floor = FALSE;
 
 	char	tmp_val[160];
 	char	out_val[160];
 	errr	r;
 
+	int	old_ctx;
+	int	pad_row = -1;
+
 	/* Paranoia */
 	if (!inven && !equip) return (FALSE);
 
 	/* Selecting an item */
 	in_item_prompt = TRUE;
+	old_ctx = pad_set_ctx(PAD_CTX_ITEM);
 
 	/* The top line is icky */
 	topline_icky = TRUE;
@@ -452,6 +476,19 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 		}
 	}
 
+	/* Controller: the item was already chosen in the item action menu */
+	if (!done && pad_preselect_item != PAD_NO_ITEM)
+	{
+		k = pad_preselect_item;
+		pad_preselect_item = PAD_NO_ITEM;
+		if ((k >= 0) && ((k < INVEN_WIELD) ? inven : equip) && get_item_okay(k))
+		{
+			(*cp) = k;
+			item = TRUE;
+			done = TRUE;
+		}
+	}
+
 	/* Start with the listing ON */
 	if ((inven || equip) && auto_itemlist)
 	{
@@ -486,6 +523,7 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 
 			/* Redraw if needed, make screen icky */
 			if (command_see) show_inven();
+			if (command_see) pad_item_cursor(pad_row);
 		}
 
 		/* Equipment screen */
@@ -497,6 +535,7 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 
 			/* Redraw if needed, make screen icky */
 			if (command_see) show_equip();
+			if (command_see) pad_item_cursor(pad_row);
 		}
 
 		/* Viewing inventory */
@@ -571,9 +610,38 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 		} while(1);
 		which = ke.key;
 
+		/* Controller: choose the highlighted item (or the default one) */
+		if (which == PAD_KEY_SELECT)
+		{
+			if (command_see && pad_row >= 0 && pad_row < pad_item_rows())
+				which = index_to_label(inven_out_index[pad_row]);
+			else
+				which = '\r';
+		}
+
 		/* Parse it */
 		switch (which)
 		{
+			/* Controller: move the highlight, showing the list first */
+			case PAD_KEY_UP:
+			case PAD_KEY_DOWN:
+			{
+				int rows = pad_item_rows();
+
+				if (!command_see)
+				{
+					Term_save();
+					command_see = TRUE;
+					pad_row = 0;
+					break;
+				}
+				if (!rows) break;
+				if (pad_row < 0 || pad_row >= rows) pad_row = 0;
+				else if (which == PAD_KEY_UP) pad_row = (pad_row + rows - 1) % rows;
+				else pad_row = (pad_row + 1) % rows;
+				break;
+			}
+
 			case ESCAPE:
 			{
 				command_gap = 50;
@@ -644,6 +712,7 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 
 				/* Switch inven/equip */
 				command_wrk = !command_wrk;
+				if (pad_row > 0) pad_row = 0;
 
 				/* Need to redraw */
 				break;
@@ -856,6 +925,7 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 
 	/* Not selecting item anymore */
 	in_item_prompt = FALSE;
+	pad_set_ctx(old_ctx);
 
 	/* Return TRUE if something was picked */
 	return (item);

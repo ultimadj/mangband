@@ -1577,3 +1577,334 @@ void cmd_use_item(void)
 	}
 	do_cmd_use_item(item, TRUE);
 }
+
+
+/*** Command menu with voice search (controller Start button) ***/
+
+/*
+ * One flat list, narrowed step by step: open a category and/or add search
+ * words (spoken or typed). "Back" or "cancel" undoes the last step.
+ */
+
+#define VM_MAX_ROWS 256
+#define VM_MAX_TERMS 8
+#define VM_MAX_STEPS 16
+#define VM_MAX_PHRASES 512
+
+typedef struct { int cat; int idx; } vm_row;	/* idx -1 = category, -2 = empty */
+
+static vm_row vm_rows[VM_MAX_ROWS];
+static int vm_n;
+static int vm_cat;
+static char vm_terms[VM_MAX_TERMS][24];
+static int vm_nterms;
+static int vm_steps[VM_MAX_STEPS];	/* 0 = opened category, N = added N words */
+static int vm_nsteps;
+static char vm_note[80];
+
+static char vm_phrase_buf[VM_MAX_PHRASES][48];
+static const char *vm_phrases[VM_MAX_PHRASES];
+static int vm_nphrases;
+
+/* Lowercase, letters and digits only, single spaces */
+static void vm_normalize(char *dst, size_t len, cptr src)
+{
+	size_t n = 0;
+	bool space = FALSE;
+
+	for (; *src && n + 1 < len; src++)
+	{
+		if (isalnum((unsigned char)*src))
+		{
+			if (space && n) dst[n++] = ' ';
+			if (n + 1 < len) dst[n++] = tolower((unsigned char)*src);
+			space = FALSE;
+		}
+		else space = TRUE;
+	}
+	dst[n] = '\0';
+}
+
+static bool vm_stopword(cptr w)
+{
+	static cptr stop[] = { "a", "an", "the", "of", "to", "or", "and", "your", "for", "on", "in", "at", NULL };
+	int i;
+
+	for (i = 0; stop[i]; i++) if (!strcmp(w, stop[i])) return TRUE;
+	return FALSE;
+}
+
+static void vm_add_phrase(cptr text)
+{
+	char buf[48];
+	int i;
+
+	vm_normalize(buf, sizeof(buf), text);
+	if (!buf[0] || vm_nphrases >= VM_MAX_PHRASES) return;
+	for (i = 0; i < vm_nphrases; i++) if (!strcmp(vm_phrase_buf[i], buf)) return;
+	my_strcpy(vm_phrase_buf[vm_nphrases], buf, sizeof(vm_phrase_buf[0]));
+	vm_phrases[vm_nphrases] = vm_phrase_buf[vm_nphrases];
+	vm_nphrases++;
+}
+
+/* Add a text and each of its words to the vocabulary */
+static void vm_add_vocab(cptr text)
+{
+	char buf[48], *w;
+
+	vm_add_phrase(text);
+	vm_normalize(buf, sizeof(buf), text);
+	for (w = strtok(buf, " "); w; w = strtok(NULL, " "))
+	{
+		if (!vm_stopword(w)) vm_add_phrase(w);
+	}
+}
+
+/* The words the speech recognizer listens for */
+static void vm_build_vocab(void)
+{
+	size_t c, i;
+
+	vm_nphrases = 0;
+	vm_add_phrase("back");
+	vm_add_phrase("cancel");
+	for (c = 0; c < N_ELEMENTS(cmds_all) - 1; c++)
+	{
+		vm_add_vocab(cmds_all[c].name);
+		for (i = 0; i < cmds_all[c].len; i++) vm_add_vocab(cmds_all[c].list[i].desc);
+	}
+}
+
+static bool vm_matches(cptr desc)
+{
+	char buf[80];
+	int t;
+
+	vm_normalize(buf, sizeof(buf), desc);
+	for (t = 0; t < vm_nterms; t++)
+	{
+		if (!strstr(buf, vm_terms[t])) return FALSE;
+	}
+	return TRUE;
+}
+
+/* Fill the list for the current category and search words */
+static void vm_build(void)
+{
+	size_t c, i;
+
+	vm_n = 0;
+	for (c = 0; c < N_ELEMENTS(cmds_all) - 1; c++)
+	{
+		if (vm_cat >= 0 && (int)c != vm_cat) continue;
+
+		/* Top level, no search: the categories themselves */
+		if (vm_cat < 0 && !vm_nterms)
+		{
+			vm_rows[vm_n].cat = c;
+			vm_rows[vm_n++].idx = -1;
+			continue;
+		}
+
+		for (i = 0; i < cmds_all[c].len && vm_n < VM_MAX_ROWS; i++)
+		{
+			if (!vm_matches(cmds_all[c].list[i].desc)) continue;
+			vm_rows[vm_n].cat = c;
+			vm_rows[vm_n++].idx = i;
+		}
+	}
+
+	if (!vm_n)
+	{
+		vm_rows[0].cat = 0;
+		vm_rows[vm_n++].idx = -2;
+	}
+}
+
+static void vm_push(int step)
+{
+	if (vm_nsteps < VM_MAX_STEPS) vm_steps[vm_nsteps++] = step;
+}
+
+/* Undo the last step; FALSE if there was nothing to undo */
+static bool vm_back(void)
+{
+	int step;
+
+	if (!vm_nsteps) return FALSE;
+	step = vm_steps[--vm_nsteps];
+	if (step == 0) vm_cat = -1;
+	else vm_nterms = MAX(0, vm_nterms - step);
+	vm_note[0] = '\0';
+	return TRUE;
+}
+
+/* Narrow the list by a phrase; FALSE means "close the menu" */
+static bool vm_hear(cptr heard)
+{
+	char p[48], name[48], *w;
+	int c, found = -1, matches = 0, old_nterms = vm_nterms, added = 0;
+
+	vm_normalize(p, sizeof(p), heard);
+	if (!p[0]) return TRUE;
+
+	if (!strcmp(p, "back") || !strcmp(p, "cancel")) return vm_back();
+
+	/* Open a category named by the phrase (only if it names just one) */
+	if (vm_cat < 0 && !vm_nterms)
+	{
+		for (c = 0; c < (int)N_ELEMENTS(cmds_all) - 1; c++)
+		{
+			vm_normalize(name, sizeof(name), cmds_all[c].name);
+			if (strstr(name, p)) { found = c; matches++; }
+		}
+		if (matches == 1)
+		{
+			vm_cat = found;
+			vm_push(0);
+			vm_note[0] = '\0';
+			return TRUE;
+		}
+	}
+
+	/* Otherwise every word must appear in the command */
+	for (w = strtok(p, " "); w && vm_nterms < VM_MAX_TERMS; w = strtok(NULL, " "))
+	{
+		if (vm_stopword(w)) continue;
+		my_strcpy(vm_terms[vm_nterms++], w, sizeof(vm_terms[0]));
+		added++;
+	}
+	if (!added) return TRUE;
+
+	vm_build();
+	if (vm_rows[0].idx == -2)
+	{
+		/* Nothing matched: keep the old list */
+		vm_nterms = old_nterms;
+		strnfmt(vm_note, sizeof(vm_note), "Nothing matches \"%s\"", heard);
+		return TRUE;
+	}
+
+	vm_push(added);
+	vm_note[0] = '\0';
+	return TRUE;
+}
+
+static void vm_entry(menu_type *menu, int oid, bool cursor, int row, int col, int width)
+{
+	byte attr = (cursor ? TERM_L_BLUE : TERM_WHITE);
+	vm_row *r = &vm_rows[oid];
+
+	if (r->idx == -2)
+		Term_putstr(col, row, width, TERM_SLATE, "(nothing here)");
+	else if (r->idx == -1)
+		Term_putstr(col, row, width, attr, format("%s >", cmds_all[r->cat].name));
+	else
+		Term_putstr(col, row, width, attr, cmds_all[r->cat].list[r->idx].desc);
+}
+
+/*
+ * Show the command menu, listening for spoken search words.
+ * Returns the chosen command key, or '\r' for none.
+ */
+char do_cmd_voice_menu(void)
+{
+	menu_iter iter = { 0, 0, 0, vm_entry, NULL };
+	menu_type menu;
+	region area;
+	event_type evt;
+	int cursor = 0, t, rows;
+	int x, y = 1, w = 46, h;
+	char title[80], heard[80];
+	bool listening = FALSE;
+	char result = '\r';
+
+	vm_cat = -1;
+	vm_nterms = vm_nsteps = 0;
+	vm_note[0] = '\0';
+
+	/* Listen for command words */
+	vm_build_vocab();
+	if (pad_voice_listen_hook)
+		listening = pad_voice_listen_hook(vm_phrases, vm_nphrases);
+
+	while (TRUE)
+	{
+		vm_build();
+		if (cursor >= vm_n) cursor = 0;
+
+		/* Title: where we are */
+		if (vm_cat >= 0) my_strcpy(title, cmds_all[vm_cat].name, sizeof(title));
+		else my_strcpy(title, "All commands", sizeof(title));
+		for (t = 0; t < vm_nterms; t++)
+			my_strcat(title, format(" > %s", vm_terms[t]), sizeof(title));
+
+		rows = MIN(vm_n, 16);
+		h = rows + 4;
+		x = Term->wid - w - 1;
+		area.col = x + 2;
+		area.row = y + 2;
+		area.width = w - 3;
+		area.page_rows = rows;
+
+		WIPE(&menu, menu);
+		menu.cmd_keys = "\n\r";
+		menu.count = vm_n;
+		menu.menu_data = vm_rows;
+		menu_init2(&menu, find_menu_skin(MN_SCROLL), &iter, &area);
+
+		Term_save();
+		window_make(x, y, x + w, y + h);
+		title[w - 3] = '\0';
+		Term_putstr(x + 2, y + 1, -1, TERM_YELLOW, title);
+		Term_putstr(x + 2, y + h - 1, w - 3, vm_note[0] ? TERM_ORANGE : TERM_SLATE,
+			vm_note[0] ? vm_note :
+			(listening ? "Say a command, or \"back\"" : "B = back"));
+		if (!screen_icky)
+		{
+			section_icky_row = y + h + 2;
+			section_icky_col = -w - 2;
+		}
+
+		evt = menu_select(&menu, &cursor, EVT_KBRD);
+
+		Term_load();
+		section_icky_row = section_icky_col = 0;
+
+		if (evt.type == EVT_SELECT)
+		{
+			vm_row *r = &vm_rows[evt.index];
+
+			if (r->idx == -1)
+			{
+				vm_cat = r->cat;
+				vm_push(0);
+				cursor = 0;
+			}
+			else if (r->idx >= 0)
+			{
+				result = cmds_all[r->cat].list[r->idx].key;
+				break;
+			}
+		}
+		else if (evt.type == EVT_ESCAPE || evt.type == EVT_BACK)
+		{
+			/* Back one step; close when there is nothing left to undo */
+			if (!vm_back()) break;
+			cursor = 0;
+		}
+		else if (evt.type == EVT_KBRD)
+		{
+			if (evt.key == PAD_KEY_CMDS) break;
+			if (evt.key == PAD_KEY_VOICE && pad_voice_take(heard, sizeof(heard)))
+			{
+				if (!vm_hear(heard)) break;
+				cursor = 0;
+			}
+		}
+	}
+
+	if (listening && pad_voice_stop_hook) pad_voice_stop_hook();
+
+	return result;
+}

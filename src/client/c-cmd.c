@@ -304,6 +304,24 @@ void process_command()
 	}
 #endif
 
+	/* Controller: command menu with voice search */
+	if (command_cmd == PAD_KEY_CMDS)
+	{
+		command_cmd = do_cmd_voice_menu();
+		if (command_cmd != '\r') process_command();
+		return;
+	}
+
+	/* Controller: choose an item, then what to do with it */
+	if (command_cmd == PAD_KEY_ITEMS)
+	{
+		pad_item_menu();
+		return;
+	}
+
+	/* Controller: ignore stray cursor or voice keys */
+	if (is_pad_key(command_cmd)) return;
+
 	/* Parse the command */
 	switch (command_cmd)
 	{
@@ -847,6 +865,7 @@ int cmd_target_interactive(int mode)
 	bool done = FALSE;
 	event_type ke;
 	char ch;
+	int old_ctx = pad_set_ctx(PAD_CTX_TARGET);
 
 	/* Save screen */
 	Term_save();
@@ -905,6 +924,8 @@ int cmd_target_interactive(int mode)
 	/* Reset cursor stuff */
 	cursor_icky = FALSE;
 	Term_consolidate_cursor(FALSE, 0, 0);
+
+	pad_set_ctx(old_ctx);
 
 	return done;
 }
@@ -1031,6 +1052,7 @@ void cmd_interactive(byte line_type, bool use_anykey)
 {
 	char ch;
 	bool done = FALSE;
+	int old_ctx;
 
 	/* Hack -- if the screen is already icky, ignore this command */
 	if (screen_icky) return;
@@ -1046,13 +1068,15 @@ void cmd_interactive(byte line_type, bool use_anykey)
 	/* Send the request */
 	send_interactive(line_type);
 
+	old_ctx = pad_set_ctx(PAD_CTX_INTERACT);
+
 	/* Wait until we get the whole thing */
 	while (!done)
 	{
 		/* Wait for net input, or a key */
 		ch = inkey();
 
-		if (!ch)
+		if (!ch || is_pad_key(ch))
 			continue;
 
 		if (use_anykey) ch = ESCAPE;
@@ -1063,6 +1087,8 @@ void cmd_interactive(byte line_type, bool use_anykey)
 		if (ch == ESCAPE && !icky_levels)
 			break;
 	}
+
+	pad_set_ctx(old_ctx);
 
 	/* Reload the screen */
 	Term_load();

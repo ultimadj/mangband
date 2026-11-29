@@ -127,6 +127,9 @@ static int get_stock(int *com_val, cptr pmt, int i, int j)
 
 	char    out_val[160];
 
+	int     old_ctx;
+	int     pad_row = -1;
+
 
 	/* Paranoia XXX XXX XXX */
 	c_msg_print(NULL);
@@ -140,6 +143,7 @@ static int get_stock(int *com_val, cptr pmt, int i, int j)
 		I2A(i), I2A(j), pmt);
 
 	/* Ask until done */
+	old_ctx = pad_set_ctx(PAD_CTX_STOCK);
 	while (TRUE)
 	{
 		int k;
@@ -151,6 +155,25 @@ static int get_stock(int *com_val, cptr pmt, int i, int j)
 		if (command == '\xff')
 		{
 			command = 'a' + ke.mousey - 6;
+		}
+
+		/* Controller: move the highlight over the item labels (row 6 on) */
+		if (command == PAD_KEY_UP || command == PAD_KEY_DOWN)
+		{
+			if (pad_row >= i && pad_row <= j)
+				c_put_str(TERM_WHITE, format("%c)", I2A(pad_row)), pad_row + 6, 0);
+			if (pad_row < i || pad_row > j) pad_row = i;
+			else if (command == PAD_KEY_UP) pad_row = (pad_row > i) ? pad_row - 1 : j;
+			else pad_row = (pad_row < j) ? pad_row + 1 : i;
+			c_put_str(TERM_YELLOW, format("%c)", I2A(pad_row)), pad_row + 6, 0);
+			continue;
+		}
+
+		/* Controller: choose the highlighted item */
+		if (command == PAD_KEY_SELECT)
+		{
+			if (pad_row < i || pad_row > j) continue;
+			command = I2A(pad_row);
 		}
 
 		/* Convert */
@@ -166,6 +189,11 @@ static int get_stock(int *com_val, cptr pmt, int i, int j)
 		/* Oops */
 		bell();
 	}
+	pad_set_ctx(old_ctx);
+
+	/* Remove the highlight */
+	if (pad_row >= i && pad_row <= j)
+		c_put_str(TERM_WHITE, format("%c)", I2A(pad_row)), pad_row + 6, 0);
 
 	/* Clear the prompt */
 	prt("", 0, 0);

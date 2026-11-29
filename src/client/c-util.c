@@ -1084,6 +1084,9 @@ bool askfor_aux(char *buf, int len, char m_private)
 
 	byte default_color = TERM_YELLOW;
 
+	/* Controller: text entry, unless it's a "How many?" prompt */
+	int old_ctx = pad_set_ctx(pad_ctx == PAD_CTX_QTY ? PAD_CTX_QTY : PAD_CTX_TEXT);
+
 	/* Locate the cursor */
 	Term_locate(&x, &y);
 
@@ -1150,7 +1153,28 @@ bool askfor_aux(char *buf, int len, char m_private)
 			if (k > 0) k--;
 			break;
 
+			/* Controller: up/down change a quantity by 1, left/right by 10 */
+			case PAD_KEY_UP:
+			case PAD_KEY_DOWN:
+			case PAD_KEY_LEFT:
+			case PAD_KEY_RIGHT:
+			if (pad_ctx == PAD_CTX_QTY)
+			{
+				int amt = atoi(buf);
+				if (i == PAD_KEY_UP) amt++;
+				if (i == PAD_KEY_DOWN) amt--;
+				if (i == PAD_KEY_RIGHT) amt += 10;
+				if (i == PAD_KEY_LEFT) amt -= 10;
+				if (amt < 1) amt = 1;
+				strnfmt(buf, len + 1, "%d", amt);
+				k = strlen(buf);
+				Term_erase(x, y, len);
+				Term_putstr(x, y, -1, TERM_WHITE, buf);
+			}
+			break;
+
 			default:
+			if (is_pad_key(i)) break;
 			if ((k < len) && (isprint(i)))
 			{
 				buf[k++] = i;
@@ -1184,6 +1208,8 @@ bool askfor_aux(char *buf, int len, char m_private)
 
 	/* Reset global flags */
 	prompt_quote_hack = FALSE;
+
+	pad_set_ctx(old_ctx);
 
 	/* Aborted */
 	if (i == ESCAPE) return (FALSE);
@@ -1373,6 +1399,9 @@ void request_command(bool shopping)
 
 	if (z_ask_command_aux) z_ask_command_aux(NULL, shopping);
 
+	/* Controller: waiting for a game (or shop) command */
+	pad_set_ctx(shopping ? PAD_CTX_STORE : PAD_CTX_PLAY);
+
 	/* Get a keypress in "command" mode */
 
 	/* Activate "command mode" */
@@ -1484,6 +1513,7 @@ void request_command(bool shopping)
 bool c_get_dir(char *dp, cptr prompt, bool allow_target, bool allow_friend)
 {
 	int	dir = 0;
+	int	old_ctx;
 
 	char	command;
 
@@ -1501,13 +1531,21 @@ bool c_get_dir(char *dp, cptr prompt, bool allow_target, bool allow_friend)
 
 	if (z_ask_dir_aux) z_ask_dir_aux(buf, allow_target, allow_friend);
 
+	old_ctx = pad_set_ctx(PAD_CTX_DIR);
 	get_com(buf, &command);
+	pad_set_ctx(old_ctx);
 
 	/* Handle target request */
 	if (command == '*' && allow_target)
 	{
 		if (cmd_target())
 			dir = 5;
+	}
+
+	/* Use the current target (as in Angband) */
+	else if ((command == 't' || command == '\'') && allow_target)
+	{
+		dir = 5;
 	}
 
 	else if (command == '(' && allow_friend)
@@ -1588,15 +1626,25 @@ bool get_dir(int *dp)
 
 	cptr	p;
 
+	int	old_ctx;
+
 	p = "Direction ('*' to choose a target, non-direction cancels) ? ";
 
+	old_ctx = pad_set_ctx(PAD_CTX_DIR);
 	get_com(p, &command);
+	pad_set_ctx(old_ctx);
 
 	/* Handle target request */
 	if (command == '*')
 	{
 		if (cmd_target())
 			dir = 5;
+	}
+
+	/* Use the current target (as in Angband) */
+	else if (command == 't' || command == '\'')
+	{
+		dir = 5;
 	}
 
 	else dir = target_dir(command);
@@ -1666,6 +1714,7 @@ void mem_line(int row, int col, int n)
 bool get_check(cptr prompt)
 {
 	int i;
+	int old_ctx;
 
 	char buf[80];
 	
@@ -1685,6 +1734,7 @@ bool get_check(cptr prompt)
 	Term_show_ui_cursor();
 
 	/* Get an acceptable answer */
+	old_ctx = pad_set_ctx(PAD_CTX_YESNO);
 	while (TRUE)
 	{
 		/* Hack -- ask term2 */
@@ -1695,6 +1745,7 @@ bool get_check(cptr prompt)
 		if (strchr("YyNn", i)) break;
 		bell();
 	}
+	pad_set_ctx(old_ctx);
 
 	/* Hide cursor */
 	Term_hide_ui_cursor();
@@ -2346,6 +2397,8 @@ int prt_multi(int sx, int sy, int n, int m, int attr, cptr msg)
 s32b c_get_quantity(cptr prompt, s32b max)
 {
 	int amt;
+	int old_ctx;
+	bool ok;
 
 	char tmp[80];
 
@@ -2370,7 +2423,10 @@ s32b c_get_quantity(cptr prompt, s32b max)
 	sprintf(buf, "%d", amt);
 
 	/* Ask for a quantity */
-	if (!get_string(prompt, buf, 8)) return (0);
+	old_ctx = pad_set_ctx(PAD_CTX_QTY);
+	ok = get_string(prompt, buf, 8);
+	pad_set_ctx(old_ctx);
+	if (!ok) return (0);
 
 	/* Extract a number */
 	amt = atoi(buf);

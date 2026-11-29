@@ -157,6 +157,13 @@ errr get_spell_by_name(int *k, int *s, bool inven, bool equip, bool books)
 
 /* modified to accept certain capital letters for priest spells. -AD- */ 
  
+/* Controller: move the spell list highlight (spells are listed from row 2, column 20) */
+static void pad_spell_cursor(int old_row, int row)
+{
+	if (old_row >= 0) Term_putch(19, 2 + old_row, TERM_WHITE, ' ');
+	if (row >= 0) Term_putch(19, 2 + row, TERM_YELLOW, '>');
+}
+
 int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 {
 	int		i, num = 0;
@@ -167,6 +174,8 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 	int			book = (*bn);
 	int			book_over = 0;
 	int			book_start = book;
+	int			old_ctx;
+	int			pad_row = -1;
 
 	/* HACK -- spellcasting mode -- spell already selected */
 	if (spellcasting_spell > -1)
@@ -216,12 +225,39 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 	if (z_ask_spell_aux) z_ask_spell_aux(out_val, -1, book);
 
 	/* Get a spell from the user */
+	old_ctx = pad_set_ctx(PAD_CTX_SPELL);
 	while (!flag && get_com_ex(out_val, &choice, &ke))
 	{
 		/* Hack -- mouse */
 		if (choice == '\xff' && ke.index == 1)
 		{
 			choice = 'a' + ke.mousey - 2;
+		}
+
+		/* Controller: move the highlight, showing the list first */
+		if (choice == PAD_KEY_UP || choice == PAD_KEY_DOWN)
+		{
+			int old_row = pad_row;
+
+			if (!redraw)
+			{
+				redraw = TRUE;
+				Term_save();
+				print_spells(book);
+				old_row = -1;
+			}
+			if (pad_row < 0 || pad_row >= num) pad_row = 0;
+			else if (choice == PAD_KEY_UP) pad_row = (pad_row + num - 1) % num;
+			else pad_row = (pad_row + 1) % num;
+			pad_spell_cursor(old_row, pad_row);
+			continue;
+		}
+
+		/* Controller: cast the highlighted spell (or show the list) */
+		if (choice == PAD_KEY_SELECT)
+		{
+			if (redraw && pad_row >= 0 && pad_row < num) choice = I2A(pad_row);
+			else choice = '*';
 		}
 
 		/* Enter by name */
@@ -287,6 +323,13 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 	
 					/* Display a list of spells */
 					print_spells(book);
+
+					/* Controller: highlight the first spell */
+					if (pad_row >= 0)
+					{
+						pad_row = 0;
+						pad_spell_cursor(-1, pad_row);
+					}
 				}
 			}
 			/* Ask again */
@@ -313,6 +356,7 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 			{
 				/* Hide list */
 				redraw = FALSE;
+				pad_row = -1;
 
 				/* Restore the screen */
 				Term_load();
@@ -357,6 +401,7 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 		/* Stop the loop */
 		flag = TRUE;
 	}
+	pad_set_ctx(old_ctx);
 
 	/* Restore the screen */
 	if (redraw)
