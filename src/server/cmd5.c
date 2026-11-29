@@ -487,6 +487,8 @@ void do_cmd_study(player_type *p_ptr, int book, int spell)
  */
 void do_cmd_cast_pre(player_type *p_ptr, int book, int dir, int spell)
 {
+	dir = target_closest_or_dir(p_ptr, dir);
+
 	if (dir < 0 && dir > -11)
 		p_ptr->command_dir = -dir;
 	else
@@ -714,6 +716,8 @@ void do_cmd_cast_fin(player_type *p_ptr, bool tried)
  */
 void do_cmd_pray_pre(player_type *p_ptr, int book, int dir, int spell)
 {
+	dir = target_closest_or_dir(p_ptr, dir);
+
 	if (dir < 0 && dir > -11)
 		p_ptr->command_dir = -dir;
 	else

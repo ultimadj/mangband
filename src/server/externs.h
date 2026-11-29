@@ -1129,6 +1129,8 @@ extern bool ang_sort_comp_value(void *player_context, vptr u, vptr v, int a, int
 extern void ang_sort_swap_value(void *player_context, vptr u, vptr v, int a, int b);
 extern bool target_able(player_type *p_ptr, int m_idx);
 extern bool target_okay(player_type *p_ptr);
+extern bool target_set_closest(player_type *p_ptr);
+extern int target_closest_or_dir(player_type *p_ptr, int dir);
 extern s16b target_pick(player_type *p_ptr, int y1, int x1, int dy, int dx);
 extern bool target_set_interactive(player_type *p_ptr, int mode, char query);
 extern bool target_set_interactive_mouse(player_type *p_ptr, int mod, int y, int x);

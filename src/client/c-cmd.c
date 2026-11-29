@@ -329,13 +329,14 @@ char cmd_cast_key(void)
 }
 
 /*
- * Cast the last spell again, re-targeting if it was aimed at a target:
- * the old target if it is still valid, else the nearest monster.
+ * Cast the last attack spell again, at the closest monster in view (or in
+ * the original direction if there is none).
  * Returns FALSE if there is no spell to repeat.
  */
 bool cmd_cast_again(void)
 {
 	char entry[60];
+	int dir;
 
 	if (!last_spell.valid) return FALSE;
 
@@ -348,14 +349,14 @@ bool cmd_cast_again(void)
 		return FALSE;
 	}
 
-	if (last_spell.dir == 5)
-	{
-		Send_target_interactive(TARGET_KILL, 0);
-		Send_target_interactive(TARGET_KILL, 't');
-	}
+	/* Spell directions are sent as -1..-9 (-5 = target). Ask the server to
+	 * aim at the closest monster instead, falling back to that direction
+	 * when none is in view (see target_closest_or_dir() on the server). */
+	dir = last_spell.dir;
+	if (dir < 0 && dir > -10) dir -= 10;
 
 	my_strcpy(entry, last_spell.entry, sizeof(entry));
-	send_custom_command(last_spell.cmd, last_spell.item, last_spell.dir,
+	send_custom_command(last_spell.cmd, last_spell.item, dir,
 		last_spell.value, entry);
 	return TRUE;
 }

@@ -4078,6 +4078,37 @@ static void target_set_interactive_prepare(player_type *p_ptr, int mode)
 		p_ptr->look_index = 0;
 }
 
+/*
+ * Target the closest monster (or hostile player) in view.
+ * Returns FALSE, leaving the target alone, if there is none.
+ */
+bool target_set_closest(player_type *p_ptr)
+{
+	int m_idx;
+
+	target_set_interactive_prepare(p_ptr, TARGET_KILL);
+	if (!p_ptr->target_n) return FALSE;
+
+	m_idx = cave[p_ptr->dun_depth][p_ptr->target_y[0]][p_ptr->target_x[0]].m_idx;
+	if (!m_idx || !target_able(p_ptr, m_idx)) return FALSE;
+
+	health_track(p_ptr, m_idx);
+	target_set_monster(p_ptr, m_idx);
+	return TRUE;
+}
+
+/*
+ * Spell/prayer direction "-(11..19)": aim at the closest monster if there
+ * is one, else use direction 1-9 (5 = the current target). Sent by the
+ * client's "cast again" button. Other directions are returned unchanged.
+ */
+int target_closest_or_dir(player_type *p_ptr, int dir)
+{
+	if (dir < -10 && dir > -20)
+		return target_set_closest(p_ptr) ? -5 : dir + 10;
+	return dir;
+}
+
 
 /*
  * Examine a grid, return a keypress.
