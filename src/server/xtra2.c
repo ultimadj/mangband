@@ -2652,8 +2652,85 @@ void player_funeral(player_type *p_ptr, char *reason)
 }
 
 
+/*
+ * Cheat death: instead of becoming a ghost, the player passes out and is
+ * carried back to town, keeping all gold, items and experience, with 1 HP.
+ * The level he fell on persists only while other players remain on it.
+ */
+static void player_pass_out(player_type *p_ptr)
+{
+	bool hide = dm_flag_p(p_ptr, SECRET_PRESENCE);
+	int Depth = p_ptr->dun_depth;
+
+	/* Note it */
+	log_history_event(p_ptr, format("Knocked out by %s", p_ptr->died_from), FALSE);
+	msg_print(p_ptr, "You passed out and were carried to the surface. Keep all equipment.");
+	msg_print(p_ptr, NULL);
+	if (!hide) msg_broadcast(p_ptr, format("%s was knocked out by %s and carried to the surface.",
+		p_ptr->name, p_ptr->died_from));
+
+	/* He is still alive */
+	my_strcpy(p_ptr->died_from, "(alive and well)", sizeof(p_ptr->died_from));
+
+	/* Already in town -- just get away from the danger */
+	if (!Depth)
+	{
+		teleport_player(p_ptr, 200);
+	}
+	/* Carry him to town (see the word of recall code in dungeon.c) */
+	else
+	{
+		p_ptr->new_level_method = (Depth > 0 ? LEVEL_RAND : LEVEL_OUTSIDE_RAND);
+
+		/* One less player here */
+		players_on_depth[Depth]--;
+		if (players_on_depth[Depth] < 0) players_on_depth[Depth] = 0;
+
+		/* Remove the player */
+		cave[Depth][p_ptr->py][p_ptr->px].m_idx = 0;
+		everyone_lite_spot(Depth, p_ptr->py, p_ptr->px);
+		update_player(p_ptr);
+		forget_lite(p_ptr);
+		forget_view(p_ptr);
+
+		p_ptr->dun_depth = 0;
+		p_ptr->world_x = 0;
+		p_ptr->world_y = 0;
+
+		/* One more player here */
+		players_on_depth[0]++;
+
+		p_ptr->new_level_flag = TRUE;
+	}
+
+	/* Wake up with 1 hitpoint */
+	p_ptr->chp = 1;
+	p_ptr->chp_frac = 0;
+
+	/* Cure him from various maladies, so he does not die again at once */
+	if (p_ptr->image) (void)set_image(p_ptr, 0);
+	if (p_ptr->blind) (void)set_blind(p_ptr, 0);
+	if (p_ptr->paralyzed) (void)set_paralyzed(p_ptr, 0);
+	if (p_ptr->confused) (void)set_confused(p_ptr, 0);
+	if (p_ptr->poisoned) (void)set_poisoned(p_ptr, 0);
+	if (p_ptr->stun) (void)set_stun(p_ptr, 0);
+	if (p_ptr->cut) (void)set_cut(p_ptr, 0);
+	if (p_ptr->shero) (void)set_shero(p_ptr, 0);
+	if (p_ptr->food < PY_FOOD_ALERT) (void)set_food(p_ptr, PY_FOOD_ALERT);
+
+	/* Remove the death flag */
+	p_ptr->death = 0;
+
+	/* Cancel any WOR spells */
+	p_ptr->word_recall = 0;
+
+	p_ptr->update |= (PU_BONUS | PU_HP);
+	p_ptr->redraw |= (PR_HP | PR_GOLD | PR_BASIC | PR_OFLAGS);
+	p_ptr->window |= (PW_SPELL);
+}
+
 /* Handle player death, cheating it when nessecary */
-/* HACKED to handle fruit bat -APD- */ 
+/* HACKED to handle fruit bat -APD- */
 void player_death(player_type *p_ptr)
 {
 	bool drop_items;
@@ -2683,6 +2760,15 @@ void player_death(player_type *p_ptr)
 	{
 		p_ptr->death = FALSE;
 		p_ptr->chp = p_ptr->chp_frac = 0;
+		return;
+	}
+
+	/* Pass out instead of turning into a ghost; keeps unique kills too.
+	 * Suicide, existing ghosts, fruit bats, brave and ironman die as usual. */
+	if (p_ptr->alive && !p_ptr->ghost && p_ptr->fruit_bat != -1 &&
+	    !cfg_ironman && !option_p(p_ptr, NO_GHOST))
+	{
+		player_pass_out(p_ptr);
 		return;
 	}
 
@@ -5963,7 +6049,7 @@ void preview_vault(player_type *p_ptr, int v_idx)
  ** DUNGEON MASTER MENU
  **
  **/
-#define DM_PAGES	7
+#define DM_PAGES	8
 #define DM_PAGE_WORLD	0
 #define DM_PAGE_PLAYER	1
 #define DM_PAGE_LEVEL	2
@@ -5971,7 +6057,8 @@ void preview_vault(player_type *p_ptr, int v_idx)
 #define DM_PAGE_MONSTER	4
 #define DM_PAGE_VAULT	5
 #define DM_PAGE_ITEM	6
-#define DM_PAGE_PLOT	7
+#define DM_PAGE_ARTIFACT	7
+#define DM_PAGE_PLOT	8
 #define MASTER_SELECT   0x10000000
 #define MASTER_BRUSH    0x20000000
 static cptr dm_pages[DM_PAGES+1] =
@@ -5983,6 +6070,7 @@ static cptr dm_pages[DM_PAGES+1] =
 	"Summon",
 	"Encounter",
 	"Forge",
+	"Give",
 	"Plot", /* not really a page; brush */
 };
 /*
@@ -5998,6 +6086,7 @@ static u32b dm_access[DM_PAGES*2] =
 	(DM_CAN_SUMMON),(DM_IS_MASTER),
 	(DM_CAN_GENERATE | DM_CAN_BUILD),(DM_IS_MASTER),
 	(DM_CAN_GENERATE),(DM_IS_MASTER),
+	(DM_ARTIFACT_CONTROL),(DM_IS_MASTER),
 };
 /* This "table" is used to provide XTRA2 descriptions */ 
 static cptr extra_mods[][12] =
@@ -6114,6 +6203,65 @@ void master_fill_objects(player_type *p_ptr, u32b how)
 	}
 	/* Save number ! */
 	p_ptr->target_n = j;
+}
+/* Fill the list with true artifacts (all, or only weapons) */
+void master_fill_artifacts(player_type *p_ptr, u32b how)
+{
+	int i, j = 0;
+	for (i = 1; i < z_info->a_max; i++)
+	{
+		artifact_type *a_ptr = &a_info[i];
+		if (!a_ptr->name) continue;
+		if ((how & FILT_WEAPON) &&
+			!(a_ptr->tval == TV_SWORD || a_ptr->tval == TV_HAFTED || a_ptr->tval == TV_POLEARM ||
+			a_ptr->tval == TV_BOW || a_ptr->tval == TV_DIGGING))
+			continue;
+		p_ptr->target_idx[j] = i;
+		j++;
+	}
+	/* Save number ! */
+	p_ptr->target_n = j;
+}
+/* Describe a true artifact by index, e.g. "the Phial of Galadriel" */
+static void master_artifact_name(player_type *p_ptr, char *buf, int a_idx)
+{
+	artifact_type *a_ptr = &a_info[a_idx];
+	object_type forge;
+	int k_idx = lookup_kind(a_ptr->tval, a_ptr->sval);
+
+	strcpy(buf, "Unknown Artifact");
+	if (!k_idx) return;
+	invcopy(&forge, k_idx);
+	forge.name1 = a_idx;
+	object_desc_store(p_ptr, buf, &forge, FALSE, 0);
+}
+/* Create a true artifact and drop it at the DM's feet for players to pick up */
+static cptr master_give_artifact(player_type *p_ptr, int a_idx)
+{
+	artifact_type *a_ptr = &a_info[a_idx];
+	object_type forge;
+	char o_name[80];
+	int Depth = p_ptr->dun_depth;
+	int k_idx = lookup_kind(a_ptr->tval, a_ptr->sval);
+
+	if (!k_idx) return "That artifact has no base item";
+	if (a_ptr->cur_num) return "That artifact already exists in the world";
+
+	/* Create it (as monster_death does for Grond) */
+	invcopy(&forge, k_idx);
+	forge.name1 = a_idx;
+	apply_magic(Depth, &forge, -1, TRUE, TRUE, TRUE);
+	forge.origin = ORIGIN_FLOOR;
+	forge.origin_depth = Depth;
+	forge.origin_player = 0;
+
+	/* Drop it (artifacts are always placed) */
+	drop_near(&forge, -1, Depth, p_ptr->py, p_ptr->px);
+
+	object_desc(NULL, o_name, sizeof(o_name), &forge, TRUE, 3);
+	plog(format("%s gave artifact %s", p_ptr->name, o_name));
+	msg_format(p_ptr, "You drop %s.", o_name);
+	return NULL;
 }
 void master_fill_monsters(player_type *p_ptr, u32b how)
 {
@@ -6238,6 +6386,14 @@ s16b master_search_for(player_type *p_ptr, s16b what, cptr needle, s16b offset)
 				object_kind *k_ptr = &k_info[p_ptr->target_idx[i]];
 				MASTER_SEARCH_COMPARE(k_name + k_ptr->name);
 			}
+		}
+	break;
+	case DM_PAGE_ARTIFACT:
+		for (i = 0; i < p_ptr->target_n; i++)
+		{
+			char a_desc[80];
+			master_artifact_name(p_ptr, a_desc, p_ptr->target_idx[i]);
+			MASTER_SEARCH_COMPARE(a_desc);
 		}
 	}
 
@@ -6730,6 +6886,23 @@ void do_cmd_dungeon_master(player_type *p_ptr, char query)
 			master_fill_objects(p_ptr, p_ptr->master_parm);
 			p_ptr->interactive_size = p_ptr->target_n - 1;
 		break;
+		case DM_PAGE_ARTIFACT:
+			/* FILTER */
+			if (query == '|' || query == '\\')
+			{
+				TOGGLE_BIT(p_ptr->master_parm, FILT_WEAPON);
+				p_ptr->interactive_line = 0;
+			}
+			/* PREPARE */
+			master_fill_artifacts(p_ptr, p_ptr->master_parm);
+			p_ptr->interactive_size = p_ptr->target_n - 1;
+			/* GIVE */
+			if (query == '\r' && p_ptr->interactive_line >= 0 &&
+				p_ptr->interactive_line < p_ptr->target_n)
+			{
+				error = master_give_artifact(p_ptr, p_ptr->target_idx[p_ptr->interactive_line]);
+			}
+		break;
 	}
 
 	/* List Boundaries */
@@ -7061,6 +7234,45 @@ void do_cmd_dungeon_master(player_type *p_ptr, char query)
 			c_prt(p_ptr, (p_ptr->master_parm & FILT_POTION ? TERM_WHITE : TERM_L_WHITE ), "!)potion ", j++, 60);
 			c_prt(p_ptr, (p_ptr->master_parm & FILT_FOOD   ? TERM_WHITE : TERM_L_WHITE ), ",)food ", j++, 60);
 			c_prt(p_ptr, (p_ptr->master_parm & FILT_REVERS ? TERM_WHITE : TERM_L_WHITE ), "F)flip ", j++, 60);
+
+			break;
+			case DM_PAGE_ARTIFACT:
+
+			prompt_hooks = FALSE;
+			for (i = 0, j = 0; i < p_ptr->target_n; i++)
+			{
+				artifact_type *a_ptr = &a_info[p_ptr->target_idx[i]];
+				object_kind *k_ptr = &k_info[lookup_kind(a_ptr->tval, a_ptr->sval)];
+				byte obj_attr = k_ptr->flavor ? flavor_info[k_ptr->flavor].d_attr : k_ptr->d_attr;
+				MASTER_COMMON_LIMIT();
+				MASTER_DUMP_I()
+				MASTER_DUMP_AC(obj_attr, k_ptr->d_char);
+
+				/* Name, and who has it if it already exists */
+				master_artifact_name(p_ptr, buf, p_ptr->target_idx[i]);
+				buf[42] = '\0';
+				c_prt(p_ptr, attr, buf, 2 + j, 8);
+				if (a_ptr->cur_num)
+				{
+					c_prt(p_ptr, TERM_L_DARK, a_ptr->owner_name ?
+						quark_str(a_ptr->owner_name) : "(in world)", 2 + j, 51);
+				}
+				j++;
+			}
+
+			p_ptr->interactive_size = p_ptr->target_n - 1;
+
+			/* Sidebar */
+			j = 2;
+			c_prt(p_ptr, TERM_WHITE, "Action: ", j++, 60);
+			c_prt(p_ptr, TERM_L_WHITE, "RET) drop at feet", j++, 60);
+			c_prt(p_ptr, TERM_L_WHITE, "/) search", j++, 60);
+			j++;
+			c_prt(p_ptr, TERM_WHITE, "Filter: ", j++, 60);
+			c_prt(p_ptr, (p_ptr->master_parm & FILT_WEAPON ? TERM_WHITE : TERM_L_WHITE ), "|)weapons only", j++, 60);
+			j++;
+			c_prt(p_ptr, TERM_L_DARK, "Grey name = owner;", j++, 60);
+			c_prt(p_ptr, TERM_L_DARK, "already exists", j++, 60);
 
 			break;
 		}
