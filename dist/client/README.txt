@@ -1,0 +1,34 @@
+MAngband client {VERSION} (our custom build)
+==================================
+
+1. Unzip this whole folder somewhere, e.g. your Desktop. Keep
+   mangclient.exe and the "lib" folder together. Updating from an
+   older version? Unzip to a new folder; you'll type the server,
+   your character name and password once more (step 3).
+
+2. Run mangclient.exe.
+
+   If Windows refuses to start it ("blocked" / "Smart App Control"),
+   turn Smart App Control off: Windows Security > App & browser
+   control > Smart App Control settings > Off. If SmartScreen says
+   "Windows protected your PC", click "More info" > "Run anyway".
+
+3. At "Enter the server name", type the host's address:
+
+       192.168.1.99
+
+   and press Enter. The client remembers it for next time, along with
+   your character name and password.
+
+4. Plug in an Xbox-style controller any time if you like. See the
+   "MAngband Controller Guide" doc for what each button does.
+   The keyboard keeps working alongside it.
+
+New in 2.1: hot lists. Tap RT, RB, D-pad left/right or LB + D-pad
+right to reuse your last attack spell, utility spell, potion, food or
+scroll; hold the button to pick from your pinned favourites. Menu
+actions now show their keyboard keys too. Details in the guide.
+
+If the game says it can't connect: make sure you're on the same home
+network as the host, and that the host's server is running (version
+2.1 or newer for this client).

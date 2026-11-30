@@ -91,3 +91,6 @@ dist/rpm/*/
 
 # Test build output
 tests/build/
+
+# Client packages (dist/client/package-client.ps1)
+dist/client/out/

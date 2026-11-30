@@ -1,0 +1,70 @@
+# MAngband (custom-rules fork)
+
+Fork of MAngband: origin `github.com/ultimadj/mangband`, upstream
+`github.com/mangband/mangband`. Work happens on `custom-rules`. Sibling
+repos: `../mangband-server-config` (the server's config, saves and
+`run-server.bat`) and `../mangband-client-config` (our client settings,
+`lib/user`). `BUGS.md` is the change log: one numbered row per change.
+
+## Build (Windows)
+
+The vs2017 projects target toolset v141; only VS 2022 Build Tools are
+installed, so override the toolset:
+
+```
+"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe" build\vs2017\mangclient.vcxproj /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:SolutionDir=<repo>\build\vs2017\
+```
+
+Same for `mangband.vcxproj` (the server). Both exes land in the repo root.
+
+## Test
+
+```
+powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1           # all
+powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1 -NoSmoke  # unit tests only
+```
+
+Build the server first: the smoke test runs `mangband.exe` on port 18396
+with its own save folder. Every behaviour change gets a test named after
+the behaviour (see `tests/README.md`).
+
+## Versions
+
+Shown as `MAJOR.MINOR.BUILD` (e.g. 2.1.1). Bump `MANGBAND_BUILD` in
+`src/common/defines.h` for each release. `CLIENT_VERSION_*` /
+`SERVER_VERSION_*` (protocol, and the `V:` lines in `lib/edit/*.txt`)
+only change with a new major/minor.
+
+## Distributing the client
+
+Players get the Windows client as a zip in the Google Drive folder
+"2026 Mangband Bins" (folder id `1Vq9zZyRfc870vjXALFprCCr_61wIT4kJ`).
+
+1. Bump `MANGBAND_BUILD` if this is a new release, build the client
+   (Release), and run the tests.
+2. Package it:
+   ```
+   powershell -ExecutionPolicy Bypass -File dist\client\package-client.ps1
+   ```
+   This writes `dist\client\out\MAngband-client-<version>.zip` (ignored by
+   git) and prints its size and SHA-256. The zip holds a `MAngband` folder:
+   `mangclient.exe`, the template `dist\client\mangclient.ini`,
+   `dist\client\README.txt` with the version filled in, `lib\pref`,
+   `lib\xtra`, `lib\user` from `../mangband-client-config`, and empty
+   `lib\bone`, `lib\file`.
+3. Never ship the repo's own `mangclient.INI`: it holds a real login. The
+   script refuses a template that sets `nick`, `pass`, `host` or
+   `last_host`.
+4. Upload to the Drive folder as `MAngband-client-<version>.zip` (Drive
+   connector `create_file`, `parentId` above, content type
+   `application/zip`, conversion off, content as a
+   `sha256:<hash>:<path>` file reference using the printed hash).
+5. Update the download link in the "MAngband Controller Guide" doc
+   (https://claude.ai/artifact/6KBhA5ff4nz8bverAzDzEm, Getting started,
+   step 2), and its controls if they changed.
+6. Old zips: the connector can only trash files it uploaded itself.
+   Older ones (e.g. `MAngband-client.zip` from 2026-11-29) have to be
+   removed in Drive by hand.
+
+Players who update unzip to a new folder: the zip's `mangclient.ini`
+would overwrite the one holding their saved name and password.
