@@ -347,7 +347,14 @@ static void pad_button(u32b b, u32b held)
 			else if (b == PAD_X) pad_key(' ');
 			break;
 
-		/* Text, quantity, "-more-" and anything else */
+		case PAD_CTX_QTY:
+			/* Y: the maximum. Clear the entry, then a letter means "all" */
+			if (b == PAD_Y) pad_keys("\010\010\010\010\010\010\010\010a\r");
+			else if (b == PAD_A || b == PAD_START) pad_key('\r');
+			else if (b == PAD_B) pad_key(ESCAPE);
+			break;
+
+		/* Text, "-more-" and anything else */
 		default:
 			if (b == PAD_A || b == PAD_START) pad_key('\r');
 			else if (b == PAD_B) pad_key(ESCAPE);

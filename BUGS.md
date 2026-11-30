@@ -9,3 +9,4 @@ Bugs found while playing the `custom-rules` build. Newest at the bottom.
 | 3 | Holding the right stick to dig queues up a long backlog of digs | Fixed | The client sends digs faster than you get turns. The server now keeps at most one dig waiting and drops the extras (`recv_command` in `src/server/net-game.c`). |
 | 4 | Item menu needs a quick way to destroy junk (potions etc.) | Done | The game's destroy command (`k`) is listed in the item menu as "Kill (destroy)". It asks how many and to confirm. |
 | 5 | Item menu needs Identify | Done | Uses a learned Identify spell or an Identify scroll you carry; no inscription needed. If you have both, a menu lists the spell first. The chosen item is sent along, so there's no second prompt (`pad_identify` in `src/client/c-pad.c`). |
+| 6 | No controller shortcut for "max" in a quantity prompt | Done | Y in a quantity prompt enters the maximum and confirms it. |
