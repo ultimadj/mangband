@@ -497,7 +497,11 @@ void pad_item_menu(void)
 		if (cc_ptr->flag & (COMMAND_STORE | COMMAND_ITEM_QUICK | COMMAND_ITEM_STORE)) continue;
 		if (item < INVEN_WIELD && !(cc_ptr->flag & COMMAND_ITEM_INVEN)) continue;
 		if (item >= INVEN_WIELD && !(cc_ptr->flag & COMMAND_ITEM_EQUIP)) continue;
-		if (!item_tester_hack(o_ptr, cc_ptr->tval)) continue;
+		if (!command_tester_okay(i, item)) continue;
+
+		/* Spell commands only for this class's books (study, cast/pray) */
+		if ((cc_ptr->flag & COMMAND_TEST_SPELL) &&
+		    (c_info[pclass].spell_book != cc_ptr->tval)) continue;
 
 		pad_menu_cmds[n++] = i;
 	}

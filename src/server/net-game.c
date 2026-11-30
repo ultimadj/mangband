@@ -1107,6 +1107,15 @@ int recv_command(connection_type *ct, player_type *p_ptr)
 		return 0;
 	}
 
+	/* Hack -- a held stick sends "tunnel" faster than the player can dig.
+	 * Keep at most one waiting: if anything is still queued, drop it
+	 * (it was read off the network, so it's consumed, not retried). */
+	if (next_pkt == PKT_COMMAND && start_len > p_ptr->cbuf.pos &&
+	    custom_commands[(byte)p_ptr->cbuf.buf[start_len + 1]].m_catch == 'T')
+	{
+		p_ptr->cbuf.len = start_len;
+	}
+
 	/* OK */
 	return 1;
 }
