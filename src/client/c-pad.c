@@ -667,6 +667,22 @@ static void pad_identify(int item)
 }
 
 /*
+ * Sort rank of an item action: the item's main use first, then study,
+ * then everything else, with item housekeeping (inspect, inscribe, drop,
+ * destroy) last.
+ */
+static int pad_action_rank(char key)
+{
+	static const char order[] = "mpqrEazuAfwtGv";
+	static const char last[] = "I{}dk";
+	const char *p;
+
+	if (key && (p = strchr(order, key))) return (int)(p - order);
+	if (key && (p = strchr(last, key))) return 100 + (int)(p - last);
+	return 50;
+}
+
+/*
  * Choose an item, then one of the commands that can be used on it
  */
 void pad_item_menu(void)
@@ -710,6 +726,26 @@ void pad_item_menu(void)
 			cmds[n] = PAD_ACT_IDENTIFY;
 			names[n++] = "Identify";
 		}
+	}
+
+	/* Most common uses first (stable insertion sort; Identify before housekeeping) */
+	for (i = 1; i < n; i++)
+	{
+		int c = cmds[i], j = i;
+		cptr nm = names[i];
+		int r = (c == PAD_ACT_IDENTIFY) ? 60 : pad_action_rank(custom_command[c].m_catch);
+
+		while (j > 0)
+		{
+			int pc = cmds[j - 1];
+			int pr = (pc == PAD_ACT_IDENTIFY) ? 60 : pad_action_rank(custom_command[pc].m_catch);
+			if (pr <= r) break;
+			cmds[j] = cmds[j - 1];
+			names[j] = names[j - 1];
+			j--;
+		}
+		cmds[j] = c;
+		names[j] = nm;
 	}
 
 	(void)o_ptr;
