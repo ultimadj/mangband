@@ -31,8 +31,9 @@ from your pinned favourites. Menus show keyboard keys. See the guide.
 
 New in 2.1.3: pack mules. Buy one in town with Ctrl-L (basic 100 gold,
 smart 500, fast 1,000, assistant 2,000); give it things to sell (O),
-send it to town (Ctrl-T) and it comes back with the gold. The guide
-has the details.
+send it to town (Ctrl-T) and it comes back with the gold. With a
+controller, the mule commands are at the bottom of the Y inventory list.
+The guide has the details.
 
 If the game says it can't connect: make sure you're on the same home
 network as the host, and that the host's server is running (version
