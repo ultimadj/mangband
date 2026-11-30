@@ -10,3 +10,4 @@ Bugs found while playing the `custom-rules` build. Newest at the bottom.
 | 4 | Item menu needs a quick way to destroy junk (potions etc.) | Done | The game's destroy command (`k`) is listed in the item menu as "Kill (destroy)". It asks how many and to confirm. |
 | 5 | Item menu needs Identify | Done | Uses a learned Identify spell or an Identify scroll you carry; no inscription needed. If you have both, a menu lists the spell first. The chosen item is sent along, so there's no second prompt (`pad_identify` in `src/client/c-pad.c`). |
 | 6 | No controller shortcut for "max" in a quantity prompt | Done | Y in a quantity prompt enters the maximum and confirms it. |
+| 7 | Long lists are slow to scroll with the D-pad | Done | In any list, the right stick points at a spot in it by angle, clockwise from the top: up = first, right = 25%, down = 50%, left = 75%. Rolling it sweeps the highlight; then fine-tune with the D-pad (`pad_list_jump` in `src/client/c-pad.c`). |

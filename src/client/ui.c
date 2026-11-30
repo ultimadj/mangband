@@ -793,6 +793,22 @@ static bool menu_handle_event(menu_type *menu, const event_type *in)
 				break;
 			}
 
+			/* Controller: right stick points at a spot in the list */
+			if (in->key == PAD_KEY_JUMP)
+			{
+				int ind = pad_jump_index(n);
+
+				/* Nearest valid row at or after it, else before it */
+				while (ind < n - 1 && !is_valid_row(menu, ind)) ind++;
+				while (ind > 0 && !is_valid_row(menu, ind)) ind--;
+				if (n <= 0 || !is_valid_row(menu, ind)) return FALSE;
+
+				*cursor = ind;
+				out.type = EVT_MOVE;
+				out.index = ind;
+				break;
+			}
+
 			/* Cursor movement */
 			dir = target_dir(in->key);
 

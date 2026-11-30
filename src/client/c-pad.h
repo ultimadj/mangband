@@ -18,9 +18,10 @@
 #define PAD_KEY_VOICE   '\x97'	/* A voice phrase is waiting */
 #define PAD_KEY_RECAST  '\x98'	/* Cast the last spell again */
 #define PAD_KEY_CAST    '\x99'	/* Cast a spell or prayer (by class) */
+#define PAD_KEY_JUMP    '\x9A'	/* Lists: jump to row pad_jump_index() */
 
 #define is_pad_key(K) \
-	((byte)(K) >= (byte)PAD_KEY_UP && (byte)(K) <= (byte)PAD_KEY_CAST)
+	((byte)(K) >= (byte)PAD_KEY_UP && (byte)(K) <= (byte)PAD_KEY_JUMP)
 
 /*
  * Input contexts: what kind of prompt is waiting for input.
@@ -78,7 +79,9 @@ extern int pad_set_ctx(int ctx);
 
 /* Platform layer: called ~60 times a second with the controller state.
  * "ldir"/"rdir" are keypad directions (1-9, 5 = centered) of the sticks. */
-extern void pad_update(u32b buttons, int ldir, int rdir, u32b now_ms);
+extern void pad_update(u32b buttons, int ldir, int rdir, int rfrac, u32b now_ms);
+/* Lists: the row the right stick points at (clockwise from the top) */
+extern int pad_jump_index(int count);
 
 /* Platform layer: the controller was disconnected */
 extern void pad_release(void);

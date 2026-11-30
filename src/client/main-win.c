@@ -3750,6 +3750,17 @@ static int pad_stick_dir(SHORT x, SHORT y)
 	return dirs[sector];
 }
 
+/* Stick angle clockwise from straight up, as 0..999 (-1 = not pushed far) */
+static int pad_stick_frac(SHORT x, SHORT y)
+{
+	double a;
+
+	if ((long)x * x + (long)y * y < 20000L * 20000L) return -1;
+	a = atan2((double)x, (double)y) * 180.0 / 3.14159265358979;
+	if (a < 0) a += 360.0;
+	return ((int)(a * 1000.0 / 360.0)) % 1000;
+}
+
 static void pad_win_rumble(int strength, int ms)
 {
 	XINPUT_VIBRATION vib;
@@ -3843,7 +3854,8 @@ static void pad_win_poll(void)
 	if (g->bRightTrigger > PAD_TRIGGER_THRESHOLD) buttons |= PAD_RT;
 
 	pad_update(buttons, pad_stick_dir(g->sThumbLX, g->sThumbLY),
-		pad_stick_dir(g->sThumbRX, g->sThumbRY), (u32b)now);
+		pad_stick_dir(g->sThumbRX, g->sThumbRY),
+		pad_stick_frac(g->sThumbRX, g->sThumbRY), (u32b)now);
 }
 
 static void pad_win_init(void)

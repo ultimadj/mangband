@@ -248,7 +248,7 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 		}
 
 		/* Controller: move the highlight, showing the list first */
-		if (choice == PAD_KEY_UP || choice == PAD_KEY_DOWN)
+		if (choice == PAD_KEY_UP || choice == PAD_KEY_DOWN || choice == PAD_KEY_JUMP)
 		{
 			int old_row = pad_row;
 
@@ -259,7 +259,8 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 				print_spells(book);
 				old_row = -1;
 			}
-			if (pad_row < 0 || pad_row >= num) pad_row = 0;
+			if (choice == PAD_KEY_JUMP) pad_row = pad_jump_index(num);
+			else if (pad_row < 0 || pad_row >= num) pad_row = 0;
 			else if (choice == PAD_KEY_UP) pad_row = (pad_row + num - 1) % num;
 			else pad_row = (pad_row + 1) % num;
 			pad_spell_cursor(old_row, pad_row);

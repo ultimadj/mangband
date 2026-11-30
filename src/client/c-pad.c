@@ -380,7 +380,46 @@ static void pad_check_rumble(void)
 }
 
 
-void pad_update(u32b buttons, int ldir, int rdir, u32b now_ms)
+/* Right stick in lists: its angle (0..999, clockwise from up) picks a row */
+static int pad_jump_frac = 0;
+static int pad_jump_sent = -1;
+
+int pad_jump_index(int count)
+{
+	int idx;
+	if (count <= 0) return 0;
+	idx = (pad_jump_frac * count) / 1000;
+	return (idx >= count) ? count - 1 : idx;
+}
+
+static bool pad_list_ctx(void)
+{
+	return (pad_ctx == PAD_CTX_ITEM || pad_ctx == PAD_CTX_SPELL ||
+	        pad_ctx == PAD_CTX_STOCK || pad_ctx == PAD_CTX_MENU);
+}
+
+static void pad_list_jump(int rfrac)
+{
+	int diff;
+
+	if (rfrac < 0 || !pad_list_ctx())
+	{
+		pad_jump_sent = -1;
+		return;
+	}
+
+	/* Follow the stick as it rolls; ignore tiny wobbles */
+	diff = (pad_jump_sent < 0) ? 1000 : rfrac - pad_jump_sent;
+	if (diff < 0) diff = -diff;
+	if (diff > 500) diff = 1000 - diff;
+	if (diff < 10 || !pad_queue_empty()) return;
+
+	pad_jump_frac = rfrac;
+	pad_jump_sent = rfrac;
+	pad_key(PAD_KEY_JUMP);
+}
+
+void pad_update(u32b buttons, int ldir, int rdir, int rfrac, u32b now_ms)
 {
 	u32b pressed = buttons & ~pad_old_buttons;
 	int dir = ldir;
@@ -424,6 +463,9 @@ void pad_update(u32b buttons, int ldir, int rdir, u32b now_ms)
 	}
 	pad_held_rdir = rdir;
 
+	/* Right stick in a list: point at a spot in it */
+	pad_list_jump(rfrac);
+
 	/* Directions: the D-pad steers prompts too */
 	if (pad_ctx != PAD_CTX_PLAY)
 	{
@@ -440,6 +482,7 @@ void pad_release(void)
 	pad_old_buttons = 0;
 	pad_held_dir = 5;
 	pad_held_rdir = 5;
+	pad_jump_sent = -1;
 }
 
 

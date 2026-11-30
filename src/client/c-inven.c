@@ -649,6 +649,20 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 				break;
 			}
 
+			/* Controller: right stick points at a spot in the list */
+			case PAD_KEY_JUMP:
+			{
+				int rows = pad_item_rows();
+
+				if (!command_see)
+				{
+					Term_save();
+					command_see = TRUE;
+				}
+				pad_row = pad_jump_index(rows);
+				break;
+			}
+
 			case ESCAPE:
 			{
 				command_gap = 50;

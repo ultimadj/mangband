@@ -165,11 +165,12 @@ static int get_stock(int *com_val, cptr pmt, int i, int j)
 		}
 
 		/* Controller: move the highlight over the item labels (row 6 on) */
-		if (command == PAD_KEY_UP || command == PAD_KEY_DOWN)
+		if (command == PAD_KEY_UP || command == PAD_KEY_DOWN || command == PAD_KEY_JUMP)
 		{
 			if (pad_row >= i && pad_row <= j)
 				c_put_str(TERM_WHITE, format("%c)", I2A(pad_row)), pad_row + 6, 0);
-			if (pad_row < i || pad_row > j) pad_row = i;
+			if (command == PAD_KEY_JUMP) pad_row = i + pad_jump_index(j - i + 1);
+			else if (pad_row < i || pad_row > j) pad_row = i;
 			else if (command == PAD_KEY_UP) pad_row = (pad_row > i) ? pad_row - 1 : j;
 			else pad_row = (pad_row < j) ? pad_row + 1 : i;
 			c_put_str(TERM_YELLOW, format("%c)", I2A(pad_row)), pad_row + 6, 0);
