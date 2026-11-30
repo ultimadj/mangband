@@ -32,6 +32,7 @@ static const char *test_current = "";
 
 #define CHECK_STR(got, want) do { \
 	const char *g_ = (got), *w_ = (want); \
+	if (!g_) g_ = "(null)"; \
 	test_checks++; \
 	if (strcmp(g_, w_)) { \
 		test_failures++; \

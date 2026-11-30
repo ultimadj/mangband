@@ -559,11 +559,16 @@ static void Setup_loop()
  */
 void flush_updates()
 {
+	bool redrew = (p_ptr->redraw != 0);
+
 	/* Redraw status etc if necessary */
 	if (p_ptr->redraw)
 	{
 		redraw_stuff();
 	}
+
+	/* Controller: hot list summary in the sidebar (again after a redraw) */
+	pad_hot_redraw_strip(redrew);
 
 	/* Redraw windows if necessary */
 	if (p_ptr->window)

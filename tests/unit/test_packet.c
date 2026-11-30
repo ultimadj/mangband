@@ -168,6 +168,22 @@ static void passwords_match_plain_or_hashed(void)
 	CHECK(!password_matches(hashed, "wrong"));
 }
 
+/* #29: auto-aimed spells (-11..-19) aim at the closest monster; with none
+ * in view they use the target; with no target either they ask for a
+ * direction (0) instead of wasting the cast. Other directions pass. */
+static void auto_aim_asks_when_nothing_to_aim_at(void)
+{
+	CHECK_INT(auto_aim_dir(-15, TRUE, TRUE), -5);	/* Closest monster */
+	CHECK_INT(auto_aim_dir(-15, TRUE, FALSE), -5);
+	CHECK_INT(auto_aim_dir(-15, FALSE, TRUE), -5);	/* The current target */
+	CHECK_INT(auto_aim_dir(-15, FALSE, FALSE), 0);	/* Ask */
+	CHECK_INT(auto_aim_dir(-16, FALSE, FALSE), -6);	/* A real direction */
+	CHECK_INT(auto_aim_dir(-11, FALSE, FALSE), -1);
+	CHECK_INT(auto_aim_dir(-5, FALSE, FALSE), -5);	/* Not auto-aim */
+	CHECK_INT(auto_aim_dir(3, FALSE, FALSE), 3);
+	CHECK_INT(auto_aim_dir(-20, FALSE, FALSE), -20);
+}
+
 /* For the smoke test: "id key scheme" for each command */
 static void print_ids(void)
 {
@@ -193,5 +209,6 @@ int main(int argc, char *argv[])
 	RUN(spell_numbers_must_be_in_the_book);
 	RUN(info_requests_must_be_known_kinds);
 	RUN(passwords_match_plain_or_hashed);
+	RUN(auto_aim_asks_when_nothing_to_aim_at);
 	return test_report("packet");
 }

@@ -55,7 +55,23 @@ static bool keys_are(const char *want)
 errr Term_fresh(void) { return 0; }
 errr Term_save(void) { return 0; }
 errr Term_load(void) { return 0; }
-errr Term_putstr(int x, int y, int n, byte a, cptr s) { return 0; }
+/* Text drawn on the screen, by row (for the sidebar summary) */
+static char screen_rows[60][80];
+static byte screen_attr[60];
+errr Term_putstr(int x, int y, int n, byte a, cptr s)
+{
+	if (y >= 0 && y < 60 && x == 0)
+	{
+		my_strcpy(screen_rows[y], s, (n > 0 && n < 80) ? n + 1 : 80);
+		screen_attr[y] = a;
+	}
+	return 0;
+}
+u32b window_flag[8];
+
+/* Rumbles */
+static int buzzes = 0, last_buzz = 0;
+static void test_rumble(int strength, int ms) { buzzes++; last_buzz = strength; }
 errr Term_putch(int x, int y, byte a, char c) { return 0; }
 void window_make(int ox, int oy, int ex, int ey) { }
 
@@ -222,9 +238,12 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 	return TRUE;
 }
 
-/* Menus: remember what was offered, then cancel */
+/* Menus: remember what was offered (names and keys), then choose the
+ * entry with key 'menu_choose' (0: cancel) */
 static int menu_count = 0;
 static cptr menu_names[PAD_MENU_MAX];
+static char menu_keys[PAD_MENU_MAX + 1];
+static char menu_choose = 0;
 const menu_skin *find_menu_skin(skin_id id) { return NULL; }
 bool menu_init2(menu_type *menu, const menu_skin *skin, const menu_iter *iter, const region *loc)
 {
@@ -236,8 +255,17 @@ event_type menu_select(menu_type *menu, int *cursor, int no_handle)
 	int i;
 	menu_count = menu->count;
 	for (i = 0; i < menu->count && i < PAD_MENU_MAX; i++) menu_names[i] = pad_pick_names[i];
+	my_strcpy(menu_keys, menu->selections ? menu->selections : "", sizeof(menu_keys));
 	WIPE(&e, event_type);
 	e.type = EVT_ESCAPE;
+	for (i = 0; menu_choose && i < menu->count; i++)
+	{
+		if (menu_keys[i] == menu_choose)
+		{
+			e.type = EVT_SELECT;
+			e.index = i;
+		}
+	}
 	return e;
 }
 
@@ -300,6 +328,15 @@ static void test_setup(void)
 	WIPE(&sent, sent);
 	chosen_item = -1;
 	menu_count = 0;
+	menu_keys[0] = '\0';
+	menu_choose = 0;
+	buzzes = last_buzz = 0;
+	pad_rumble_hook = test_rumble;
+	memset(screen_rows, 0, sizeof(screen_rows));
+	window_flag[0] = PW_PLAYER_2;	/* The sidebar is shown */
+	screen_icky = FALSE;
+	section_icky_row = 0;
+	section_icky_col = 0;
 
 	WIPE(&test_term, term);
 	test_term.wid = 80;
@@ -347,7 +384,10 @@ static void test_setup(void)
 	my_strcpy(pad_hot[2].words, "Hunger", sizeof(pad_hot[2].words));
 	pad_hot[3].item_cmd = 'q';
 	my_strcpy(pad_hot[3].words, "Cure,Heal", sizeof(pad_hot[3].words));
+	pad_hot[4].item_cmd = 'r';
+	my_strcpy(pad_hot[4].words, "Phase,Teleport,Recall,Identify", sizeof(pad_hot[4].words));
 	pad_hot_loaded = FALSE;
+	pad_hot_strip_dirty = TRUE;
 	pad_hot_pin_list = -1;
 	pad_hot_source = -1;
 	pad_hot_hold = 220;
@@ -480,18 +520,38 @@ static void lists_start_only_in_play(void)
 	CHECK_INT(pad_hot_state, HOT_IDLE);
 }
 
-/* LB + D-pad still gives the quick-slots: LB + right reads scroll slot 1
- * (moved there from D-pad right), LB + left reads slot 9 */
-static void lb_dpad_keeps_quick_slots(void)
+/* LB + D-pad right is the scrolls list (tap and hold like the others);
+ * LB + D-pad left still reads scroll slot 9 */
+static void lb_dpad_right_is_scrolls_list(void)
 {
 	frame(PAD_LB, 1000);
 	frame(PAD_LB | PAD_DRIGHT, 1050);
-	CHECK(keys_are("r1"));
-	keys_clear();
+	CHECK(keys_are(""));
 	frame(PAD_LB, 1100);
-	frame(PAD_LB | PAD_DLEFT, 1150);
+	CHECK(keys_are(K_TAP));
+	CHECK_INT(pad_hot_key_list, 4);
+	CHECK_STR(pad_hot[4].title, "Scrolls");
+	CHECK_INT(pad_hot[4].item_cmd, 'r');
+
+	keys_clear();
+	frame(PAD_LB | PAD_DRIGHT, 2000);
+	frame(PAD_LB | PAD_DRIGHT, 2300);
+	CHECK(keys_are(K_HOT));
+	frame(0, 2400);
+
+	keys_clear();
+	frame(PAD_LB, 3000);
+	frame(PAD_LB | PAD_DLEFT, 3050);
 	CHECK(keys_are("r9"));
 	CHECK_INT(pad_hot_state, HOT_IDLE);
+
+	/* Without LB, D-pad right is still the food list */
+	keys_clear();
+	frame(0, 3100);
+	frame(PAD_DRIGHT, 3200);
+	frame(0, 3250);
+	CHECK(keys_are(K_TAP));
+	CHECK_INT(pad_hot_key_list, 2);
 }
 
 /* hot_lists = 0 brings the old buttons back */
@@ -509,6 +569,20 @@ static void hot_lists_can_be_turned_off(void)
 	frame(0, 1150);
 	frame(PAD_DLEFT, 1200);
 	CHECK(keys_are("q1"));
+	keys_clear();
+	frame(PAD_LB, 1300);
+	frame(PAD_LB | PAD_DRIGHT, 1350);
+	CHECK(keys_are("r1"));	/* Scroll slot 1 again */
+}
+
+/* hot_lb_right = 0 gives LB + D-pad right back to scroll slot 1 */
+static void scrolls_list_can_be_turned_off(void)
+{
+	conf_set_string("Controller", "hot_lb_right", "0");
+	pad_init();
+	frame(PAD_LB, 1000);
+	frame(PAD_LB | PAD_DRIGHT, 1050);
+	CHECK(keys_are("r1"));
 }
 
 /* One list can be turned off on its own */
@@ -1006,6 +1080,181 @@ static void held_list_x_or_last_row_browses(void)
 	CHECK_INT(ran.pin_list, HOT_RT);
 }
 
+/* #27: each row's key matches its label: 0 = the most recent entry,
+ * 1-6 = pin 1-6, x = "All spells..." (the number keys used to be off by one) */
+static void hot_list_keys_match_labels(void)
+{
+	pad_hot_row rows[PAD_HOT_ROWS];
+	int n;
+
+	give_mage_kit();
+	pad_hot_pin_list = HOT_RT;
+	pad_hot_pin_spell(0, 0);	/* Pin 1: Magic Missile */
+	pad_hot_pin_spell(0, 1);	/* Pin 2: Detect Monsters */
+	pad_hot_pin_list = -1;
+	pad_hot_note(CMD_CAST, 0, 2, TRUE);	/* Last: Satisfy Hunger */
+
+	n = pad_hot_rows_list(HOT_RT, rows);
+	CHECK_INT(n, 4);
+	CHECK_INT(pad_hot_row_key(rows, 0, FALSE), '0');
+	CHECK_INT(pad_hot_row_key(rows, 1, FALSE), '1');
+	CHECK_INT(pad_hot_row_key(rows, 2, FALSE), '2');
+	CHECK_INT(pad_hot_row_key(rows, 3, FALSE), 'x');
+
+	/* Typing 2 uses pin 2 */
+	pad_hot_key_list = HOT_RT;
+	inkey_script("2");
+	pad_hot_command(PAD_KEY_HOT);
+	CHECK_INT(ran.calls, 1);
+	CHECK_INT(ran.spell, 1);
+
+	/* 0 uses the most recent one */
+	inkey_script("0");
+	pad_hot_command(PAD_KEY_HOT);
+	CHECK_INT(ran.calls, 2);
+	CHECK_INT(ran.spell, 2);
+
+	/* x opens the spell browser */
+	inkey_script("x");
+	pad_hot_command(PAD_KEY_HOT);
+	CHECK_INT(ran.calls, 3);
+	CHECK_INT(ran.spell, -1);
+	CHECK_INT(ran.pin_list, HOT_RT);
+
+	/* y pins the row under the cursor (the most recent one) */
+	inkey_script("y\033");
+	pad_hot_command(PAD_KEY_HOT);
+	CHECK_INT(pad_hot[HOT_RT].npins, 3);
+	CHECK_INT(ran.calls, 3);
+}
+
+/* #27: browser rows have letters (not x or y); x is "Other spells..." */
+static void browser_rows_have_letters(void)
+{
+	pad_hot_row rows[PAD_HOT_ROWS];
+	int n;
+
+	give_mage_kit();
+	give(6, TV_FOOD, 3, 1, "a Slime Mold");
+	n = pad_hot_rows_browse(2, rows);	/* Ration, Slime Mold, Satisfy Hunger, Other */
+	CHECK_INT(n, 4);
+	CHECK_INT(pad_hot_row_key(rows, 0, TRUE), 'a');
+	CHECK_INT(pad_hot_row_key(rows, 1, TRUE), 'b');
+	CHECK_INT(pad_hot_row_key(rows, 2, TRUE), 'c');
+	CHECK_INT(pad_hot_row_key(rows, 3, TRUE), 'x');
+
+	pad_hot_key_list = 2;
+	inkey_script("b");	/* Eat the slime mold */
+	pad_hot_command(PAD_KEY_HOTBROWSE);
+	CHECK_INT(ran.calls, 1);
+	CHECK_INT(ran.cmd, CMD_EAT);
+	CHECK_INT(ran.item, 6);
+
+	inkey_script("x");	/* Other spells */
+	pad_hot_command(PAD_KEY_HOTBROWSE);
+	CHECK_INT(ran.calls, 2);
+	CHECK_INT(ran.cmd, CMD_CAST);
+	CHECK_INT(ran.pin_list, 2);
+}
+
+/* #27: browsers with many rows skip x and y in their letters */
+static void browser_letters_skip_x_and_y(void)
+{
+	pad_hot_row rows[30];
+	int i;
+
+	for (i = 0; i < 30; i++) { WIPE(&rows[i], pad_hot_row); rows[i].pin = -1; }
+	CHECK_INT(pad_hot_row_key(rows, 22, TRUE), 'w');
+	CHECK_INT(pad_hot_row_key(rows, 23, TRUE), 'z');
+	CHECK_INT(pad_hot_row_key(rows, 24, TRUE), 'A');
+}
+
+/* #30: a light rumble when something is pinned or unpinned, a longer one
+ * when an entry can't be used (or the list is full) */
+static void rumble_on_pin_and_refusal(void)
+{
+	pad_hot_entry e;
+	int s;
+
+	give_mage_kit();
+	pad_hot_pin_list = HOT_RT;
+	pad_hot_pin_spell(0, 0);
+	CHECK_INT(buzzes, 1);
+	CHECK_INT(last_buzz, 20000);
+	pad_hot_pin_spell(0, 0);	/* Unpin */
+	CHECK_INT(buzzes, 2);
+	CHECK_INT(last_buzz, 20000);
+
+	pad_hot_make_spell(&e, 0, 3);	/* Not learned */
+	pad_hot_use(HOT_RT, &e);
+	CHECK_INT(buzzes, 3);
+	CHECK_INT(last_buzz, 45000);
+
+	for (s = 0; s < 7; s++) give_spell(0, s, format("Spell %d", s), 1, TRUE);
+	for (s = 0; s < 6; s++) pad_hot_pin_spell(0, s);
+	buzzes = 0;
+	pad_hot_pin_spell(0, 6);	/* Full */
+	CHECK_INT(buzzes, 1);
+	CHECK_INT(last_buzz, 45000);
+}
+
+/* #31: the sidebar shows what a tap of each button will use, below the
+ * sidebar's own lines, when the window is tall enough and a controller is
+ * in use; unusable entries are greyed */
+static void sidebar_shows_what_taps_use(void)
+{
+	give_mage_kit();
+	pad_hot_note(CMD_CAST, 0, 0, TRUE);	/* RT: Magic Missile */
+	pad_hot_note(CMD_EAT, 1, -1, FALSE);	/* D>: Ration of Food */
+	test_term.hgt = 54;
+
+	/* Not with the keyboard only */
+	pad_hot_redraw_strip(TRUE);
+	CHECK_STR(screen_rows[PAD_STRIP_ROW], "");
+
+	pad_used = TRUE;
+	pad_hot_redraw_strip(TRUE);
+	CHECK_STR(screen_rows[24], "RT Magic Mis");
+	CHECK_STR(screen_rows[25], "RB -        ");
+	CHECK_STR(screen_rows[26], "D> Ration of");
+	CHECK_STR(screen_rows[27], "D< -        ");
+	CHECK_STR(screen_rows[28], "L> -        ");
+	CHECK_INT(screen_attr[24], TERM_WHITE);
+
+	/* Unusable: greyed */
+	WIPE(&inventory[0], object_type);
+	pad_hot_redraw_strip(TRUE);
+	CHECK_INT(screen_attr[24], TERM_L_DARK);
+}
+
+/* #31: it's only redrawn when it changed or the screen was redrawn, and
+ * never over a menu or on a short window */
+static void sidebar_redraws_only_when_needed(void)
+{
+	give_mage_kit();
+	pad_used = TRUE;
+	test_term.hgt = 54;
+	pad_hot_redraw_strip(TRUE);
+
+	memset(screen_rows, 0, sizeof(screen_rows));
+	pad_hot_redraw_strip(FALSE);	/* Nothing changed */
+	CHECK_STR(screen_rows[24], "");
+
+	pad_hot_note(CMD_CAST, 0, 1, FALSE);	/* RB changes */
+	pad_hot_redraw_strip(FALSE);
+	CHECK_STR(screen_rows[25], "RB Detect Mo");
+
+	memset(screen_rows, 0, sizeof(screen_rows));
+	section_icky_row = 30;	/* A menu covers the sidebar */
+	pad_hot_redraw_strip(TRUE);
+	CHECK_STR(screen_rows[24], "");
+	section_icky_row = 0;
+
+	test_term.hgt = 24;	/* No room */
+	pad_hot_redraw_strip(TRUE);
+	CHECK_STR(screen_rows[24], "");
+}
+
 /* The food browser lists the food you carry (one row per kind), then known
  * spells with "Hunger" in the name, then "Other spells..." */
 static void food_browser_lists_food_then_spells(void)
@@ -1131,6 +1380,9 @@ static void item_actions_sorted_by_use(void)
 static void item_menu_offers_what_applies(void)
 {
 	give_mage_kit();
+	conf_set_string("Controller", "hot_lists", "0");	/* Just the commands */
+	pad_init();
+
 	chosen_item = 1;	/* The food */
 	pad_item_menu();
 	CHECK_INT(menu_count, 2);
@@ -1143,6 +1395,128 @@ static void item_menu_offers_what_applies(void)
 	CHECK_STR(menu_names[0], "Cast a spell");
 	CHECK_STR(menu_names[1], "Study a book");
 	CHECK_STR(menu_names[2], "Kill (destroy)");
+}
+
+/* #26: each item action has a key in front of it, the game's own command
+ * key where there is one, so the keyboard can pick it */
+static void item_menu_actions_have_command_keys(void)
+{
+	give_mage_kit();
+	conf_set_string("Controller", "hot_lists", "0");
+	pad_init();
+
+	chosen_item = 1;	/* Food: Eat (E), Kill (k) */
+	pad_item_menu();
+	CHECK_STR(menu_keys, "Ek");
+
+	chosen_item = 2;	/* Potion: Quaff (q), Kill (k) */
+	pad_item_menu();
+	CHECK_STR(menu_keys, "qk");
+
+	chosen_item = 0;	/* Book: Cast (m), Study (G), Kill (k) */
+	pad_item_menu();
+	CHECK_STR(menu_keys, "mGk");
+
+	/* Pressing the key runs that action, with the item already chosen */
+	chosen_item = 1;
+	menu_choose = 'E';
+	pad_item_menu();
+	CHECK_INT(ran.calls, 1);
+	CHECK_INT(ran.cmd, CMD_EAT);
+	CHECK_INT(ran.item, 1);
+}
+
+/* #26: menu keys: preferred where free and allowed, else spare letters;
+ * never digits (they move the cursor) */
+static void menu_keys_prefer_command_keys(void)
+{
+	char keys[8];
+
+	pad_menu_keys(keys, "Ek", 2);
+	CHECK_STR(keys, "Ek");
+	pad_menu_keys(keys, "kk", 2);	/* Clash: the second gets a spare */
+	CHECK_STR(keys, "ka");
+	pad_menu_keys(keys, "a1 ", 3);	/* Digit and space aren't allowed */
+	CHECK_STR(keys, "abc");
+	pad_menu_keys(keys, NULL, 3);	/* No preference: a, b, c */
+	CHECK_STR(keys, "abc");
+	pad_menu_keys(keys, "ba", 3);	/* Spares skip taken letters */
+	CHECK_STR(keys, "bac");
+}
+
+/* #26: the Identify picker has keys too */
+static void identify_picker_has_keys(void)
+{
+	give(0, TV_MAGIC_BOOK, 1, 1, "a Conjurings and Tricks");
+	give_spell(0, 0, "Identify", 5, TRUE);
+	spell_flag[0] |= PY_SPELL_ITEM;
+	give(3, TV_SCROLL, 9, 2, "a Scroll of Identify");
+	give(4, TV_SWORD, 1, 1, "a Dagger");
+	pad_identify(4);
+	CHECK_INT(menu_count, 2);
+	CHECK_STR(menu_keys, "ab");
+}
+
+/* #28: the item menu can pin food, potions and scrolls to their lists,
+ * and pick spells from a book to pin; pinning comes after the item's
+ * uses and before housekeeping */
+static void item_menu_offers_pinning(void)
+{
+	give_mage_kit();
+	give(3, TV_SCROLL, 5, 1, "a Scroll of Phase Door");
+
+	chosen_item = 1;	/* Food */
+	pad_item_menu();
+	CHECK_INT(menu_count, 3);
+	CHECK_STR(menu_names[0], "Eat");
+	CHECK_STR(menu_names[1], "Pin to Food list (D>)");
+	CHECK_STR(menu_names[2], "Kill (destroy)");
+	CHECK_STR(menu_keys, "E+k");
+
+	chosen_item = 3;	/* Scroll */
+	pad_item_menu();
+	CHECK_STR(menu_names[1], "Pin to Scrolls list (L>)");
+
+	chosen_item = 0;	/* Book */
+	pad_item_menu();
+	CHECK_INT(menu_count, 5);
+	CHECK_STR(menu_names[2], "Pin spells: Attack spells (RT)");
+	CHECK_STR(menu_names[3], "Pin spells: Utility spells (RB)");
+	CHECK_STR(menu_names[4], "Kill (destroy)");
+}
+
+/* #28: "Pin to" pins the item; then the menu offers "Unpin from" */
+static void item_menu_pin_and_unpin(void)
+{
+	give_mage_kit();
+	chosen_item = 2;	/* Potion */
+	menu_choose = '+';
+	pad_item_menu();
+	CHECK_INT(pad_hot[3].npins, 1);
+	CHECK_STR(pad_hot[3].pin[0].name, "Potion of Cure Light Wounds");
+	CHECK_INT(ran.calls, 0);	/* Nothing quaffed */
+
+	menu_choose = 0;
+	pad_item_menu();
+	CHECK_STR(menu_names[1], "Unpin from Potions list (D<)");
+
+	menu_choose = '+';
+	pad_item_menu();
+	CHECK_INT(pad_hot[3].npins, 0);
+}
+
+/* #28: "Pin spells" opens that list's spell browser with this book */
+static void item_menu_pin_spells_opens_browser(void)
+{
+	give_mage_kit();
+	chosen_item = 0;
+	menu_choose = '=';	/* The first "Pin spells" (Attack) */
+	pad_item_menu();
+	CHECK_INT(ran.calls, 1);
+	CHECK_INT(ran.cmd, CMD_CAST);
+	CHECK_INT(ran.item, 0);	/* The book, already chosen */
+	CHECK_INT(ran.pin_list, HOT_RT);
+	CHECK_INT(pad_preselect_item, PAD_NO_ITEM);
 }
 
 /* #5: Identify uses a learned spell first, then scrolls; unlearned spells
@@ -1192,7 +1566,8 @@ int main(void)
 	RUN(nothing_else_happens_while_deciding);
 	RUN(held_dpad_does_not_steer_browser);
 	RUN(lists_start_only_in_play);
-	RUN(lb_dpad_keeps_quick_slots);
+	RUN(lb_dpad_right_is_scrolls_list);
+	RUN(scrolls_list_can_be_turned_off);
 	RUN(hot_lists_can_be_turned_off);
 	RUN(one_list_can_be_turned_off);
 	RUN(release_after_list_closed_does_nothing);
@@ -1227,6 +1602,12 @@ int main(void)
 	RUN(held_list_cancel);
 	RUN(held_list_y_pins_and_unpins);
 	RUN(held_list_x_or_last_row_browses);
+	RUN(hot_list_keys_match_labels);
+	RUN(browser_rows_have_letters);
+	RUN(browser_letters_skip_x_and_y);
+	RUN(rumble_on_pin_and_refusal);
+	RUN(sidebar_shows_what_taps_use);
+	RUN(sidebar_redraws_only_when_needed);
 	RUN(food_browser_lists_food_then_spells);
 	RUN(potion_browser_lists_potions);
 	RUN(no_books_no_spell_row);
@@ -1239,6 +1620,12 @@ int main(void)
 	RUN(right_stick_first_push_jumps);
 	RUN(item_actions_sorted_by_use);
 	RUN(item_menu_offers_what_applies);
+	RUN(item_menu_actions_have_command_keys);
+	RUN(menu_keys_prefer_command_keys);
+	RUN(identify_picker_has_keys);
+	RUN(item_menu_offers_pinning);
+	RUN(item_menu_pin_and_unpin);
+	RUN(item_menu_pin_spells_opens_browser);
 	RUN(identify_sources_spells_first);
 	RUN(identify_with_one_source_needs_no_menu);
 

@@ -11,6 +11,7 @@
  */
 
 #include "mangband.h"
+#include "packet-check.h"
 
 #define TOGGLE_BIT(WHAT, BIT) (WHAT) ^= (BIT)
 
@@ -4099,14 +4100,17 @@ bool target_set_closest(player_type *p_ptr)
 
 /*
  * Spell/prayer direction "-(11..19)": aim at the closest monster if there
- * is one, else use direction 1-9 (5 = the current target). Sent by the
- * client's "cast again" button. Other directions are returned unchanged.
+ * is one, else use direction 1-9 (5 = the current target), else (no target
+ * either) 0, which makes the cast ask for a direction. Sent by the client's
+ * hot lists. Other directions are returned unchanged. See auto_aim_dir().
  */
 int target_closest_or_dir(player_type *p_ptr, int dir)
 {
-	if (dir < -10 && dir > -20)
-		return target_set_closest(p_ptr) ? -5 : dir + 10;
-	return dir;
+	bool found;
+
+	if (!(dir < -10 && dir > -20)) return dir;
+	found = target_set_closest(p_ptr);
+	return auto_aim_dir(dir, found, found || target_okay(p_ptr));
 }
 
 

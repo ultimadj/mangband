@@ -113,4 +113,20 @@ static bool password_matches(cptr stored, cptr given)
 	return (!strcmp(stored, given));
 }
 
+/*
+ * Auto-aimed spell directions (-11..-19, sent by the controller's hot
+ * lists): aim at the closest monster if there is one ('found_closest'),
+ * else use direction 1-9 (5 = the current target). With no monster in view
+ * and no target either, return 0 so the server asks for a direction instead
+ * of wasting the cast. Other directions pass through unchanged.
+ */
+static int auto_aim_dir(int dir, bool found_closest, bool target_ok)
+{
+	if (!(dir < -10 && dir > -20)) return dir;
+	if (found_closest) return -5;
+	dir += 10;
+	if (dir == -5 && !target_ok) return 0;
+	return dir;
+}
+
 #endif /* INCLUDED_PACKET_CHECK_H */

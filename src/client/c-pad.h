@@ -119,6 +119,10 @@ extern char do_cmd_voice_menu(void);
 /* Run a PAD_KEY_HOT, PAD_KEY_HOTTAP or PAD_KEY_HOTBROWSE key (c-cmd.c) */
 extern void pad_hot_command(char key);
 
+/* Sidebar summary of what a tap of each hot-list button will use
+ * (c-init.c flush_updates). 'force': redraw even if unchanged. */
+extern void pad_hot_redraw_strip(bool force);
+
 /* Browsers: the list that Y pins to, or -1 */
 extern int pad_hot_pin_list;
 
