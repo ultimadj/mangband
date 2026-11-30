@@ -409,10 +409,14 @@ static void pad_list_jump(int rfrac)
 	}
 
 	/* Follow the stick as it rolls; ignore tiny wobbles */
-	diff = (pad_jump_sent < 0) ? 1000 : rfrac - pad_jump_sent;
-	if (diff < 0) diff = -diff;
-	if (diff > 500) diff = 1000 - diff;
-	if (diff < 10 || !pad_queue_empty()) return;
+	if (!pad_queue_empty()) return;
+	if (pad_jump_sent >= 0)
+	{
+		diff = rfrac - pad_jump_sent;
+		if (diff < 0) diff = -diff;
+		if (diff > 500) diff = 1000 - diff;	/* Shorter way round the dial */
+		if (diff < 10) return;
+	}
 
 	pad_jump_frac = rfrac;
 	pad_jump_sent = rfrac;
