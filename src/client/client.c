@@ -93,7 +93,7 @@ static void show_version()
 {
 	int i;
 	printf("mangclient (MAngband Client) %d.%d.%d",
-		CLIENT_VERSION_MAJOR, CLIENT_VERSION_MINOR, CLIENT_VERSION_PATCH);
+		CLIENT_VERSION_MAJOR, CLIENT_VERSION_MINOR, MANGBAND_BUILD);
 	if (CLIENT_VERSION_EXTRA == 1) printf("alpha");
 	else if (CLIENT_VERSION_EXTRA == 2) printf("beta");
 	else if (CLIENT_VERSION_EXTRA == 3) printf("devel");

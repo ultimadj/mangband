@@ -88,3 +88,6 @@ dist/rpm/*/
 
 # OS garbage
 .DS_Store
+
+# Test build output
+tests/build/

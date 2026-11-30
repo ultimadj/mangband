@@ -226,7 +226,7 @@ void show_version()
 	printf("MAngband Server %d.%d.%d %s\n",
 		SERVER_VERSION_MAJOR,
 		SERVER_VERSION_MINOR,
-		SERVER_VERSION_PATCH,
+		MANGBAND_BUILD,
 		version_modifiers[SERVER_VERSION_EXTRA]);
 	puts("Copyright (c) 2007-2016 MAngband Project Team");
 	puts("Compiled with:");

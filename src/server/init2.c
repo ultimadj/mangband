@@ -2051,6 +2051,11 @@ void set_server_option(const char * option, char * value)
 	if (!strcmp(option,"REPORT_TO_METASERVER"))
 	{
 		cfg_report_to_meta = str_to_boolean(value);
+#ifndef ALLOW_METASERVER
+		if (cfg_report_to_meta)
+			plog("REPORT_TO_METASERVER ignored: this server never registers publicly.");
+		cfg_report_to_meta = FALSE;
+#endif
 	}
 	else if (!strcmp(option,"DATA_DIR"))
 	{
@@ -2361,6 +2366,8 @@ void load_server_cfg(void)
 	/* If user requested specific config file, try it... */
 	if (arg_config_file)
 	{
+		cfg = file_open(arg_config_file, MODE_READ, -1);
+
 		/* ...and DO NOT try anything else on failure */
 		if (!cfg)
 		{
@@ -2368,22 +2375,25 @@ void load_server_cfg(void)
 			quit(NULL);
 			return;
 		}
+		plog_fmt("Loading %s", arg_config_file);
 	}
-
-	/* Attempt to open the file */
-	while (!cfg && possible_cfg_dir[i++])
+	else
 	{
-		cfg = file_open(possible_cfg_dir[i-1], MODE_READ, -1);
-	}
+		/* Attempt to open the file */
+		while (!cfg && possible_cfg_dir[i++])
+		{
+			cfg = file_open(possible_cfg_dir[i-1], MODE_READ, -1);
+		}
 
-	/* Failure, try several dirs, then stop trying */
-	if (!cfg)
-	{
-		plog("Error : cannot open file mangband.cfg");
-		return;
-	}
+		/* Failure, try several dirs, then stop trying */
+		if (!cfg)
+		{
+			plog("Error : cannot open file mangband.cfg");
+			return;
+		}
 
-	plog_fmt("Loading %s", possible_cfg_dir[i-1]);
+		plog_fmt("Loading %s", possible_cfg_dir[i-1]);
+	}
 
 	/* Actually parse the file */
 	load_server_cfg_aux(cfg);

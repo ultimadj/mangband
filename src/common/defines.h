@@ -32,6 +32,13 @@
  */
 
 /*
+ * Build number. Versions are shown as MAJOR.MINOR.BUILD (e.g. 2.1.1); bump
+ * this for each release. The protocol and data files use MAJOR.MINOR.PATCH
+ * (see CLIENT_VERSION and SERVER_VERSION), which only change with them.
+ */
+#define MANGBAND_BUILD	1
+
+/*
  * Define the maximum number of columns to use in many things
  */
 #define MAX_COLS 80

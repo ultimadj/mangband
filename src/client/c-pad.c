@@ -54,7 +54,7 @@ static pad_binding pad_bind[] =
 	{ "lb_up",    PAD_DUP,    TRUE,  "A9",         "" },
 	{ "lb_down",  PAD_DDOWN,  TRUE,  "R",          "" },
 	{ "lb_left",  PAD_DLEFT,  TRUE,  "r9",         "" },
-	{ "lb_right", PAD_DRIGHT, TRUE,  "E",          "" },
+	{ "lb_right", PAD_DRIGHT, TRUE,  "r1",         "" },	/* Was eat: see the food hot list */
 };
 
 /* Held for the second layer: LB + stick runs, LB + D-pad more quick-slots */
@@ -83,6 +83,24 @@ static s16b pad_last_hp = -1;
 
 static char pad_voice_buf[80];
 static bool pad_voice_ready = FALSE;
+
+/*
+ * Hot lists. A hot-list button is "pending" from the press until it is
+ * released (a tap: use the most recent entry), X is pressed (open the
+ * browser) or it has been held for pad_hot_hold ms (show the list, which
+ * is "open" until the button is released). "Done" means the press has been
+ * used up; the button is ignored until it is released.
+ */
+enum { HOT_IDLE, HOT_PENDING, HOT_OPEN, HOT_DONE };
+static int pad_hot_state = HOT_IDLE;
+static int pad_hot_cur = -1;     	/* List whose button is down */
+static u32b pad_hot_btn = 0;    	/* That button */
+static u32b pad_hot_t0 = 0;     	/* When it was pressed */
+static int pad_hot_hold = 220;  	/* Hold this long to show the list */
+static int pad_hot_key_list = -1;	/* List for the PAD_KEY_HOT* key sent */
+static bool pad_hot_enabled = TRUE;
+static int pad_hot_for_button(u32b b);
+static void pad_hot_init(void);
 
 
 /*
@@ -127,6 +145,8 @@ void pad_init(void)
 	pad_move_delay = conf_get_int("Controller", "move_delay", pad_move_delay);
 	pad_move_repeat = conf_get_int("Controller", "move_repeat", pad_move_repeat);
 	pad_tunnel_repeat = conf_get_int("Controller", "tunnel_repeat", pad_tunnel_repeat);
+
+	pad_hot_init();
 }
 
 int pad_set_ctx(int ctx)
@@ -196,6 +216,11 @@ static void pad_dir_key(int dir, u32b buttons, bool first)
 		case PAD_CTX_STORE:
 			/* Next page of the shop's stock */
 			if ((dir == 4 || dir == 6) && first) pad_key(' ');
+			break;
+
+		case PAD_CTX_HOT:
+			if (dir == 8) pad_key(PAD_KEY_UP);
+			else if (dir == 2) pad_key(PAD_KEY_DOWN);
 			break;
 
 		case PAD_CTX_YESNO:
@@ -311,6 +336,14 @@ static void pad_button(u32b b, u32b held)
 			if (b == PAD_A || b == PAD_START) pad_key(PAD_KEY_SELECT);
 			else if (b == PAD_B) pad_key(ESCAPE);
 			else if (b == PAD_LB || b == PAD_RB) pad_key('/');
+			else if (b == PAD_Y) pad_key(PAD_KEY_PIN);
+			break;
+
+		case PAD_CTX_HOT:
+			if (b == PAD_A || b == PAD_START) pad_key(PAD_KEY_SELECT);
+			else if (b == PAD_B) pad_key(ESCAPE);
+			else if (b == PAD_Y) pad_key(PAD_KEY_PIN);
+			else if (b == PAD_X) pad_key(PAD_KEY_HOTBROWSE);
 			break;
 
 		case PAD_CTX_DIR:
@@ -395,7 +428,8 @@ int pad_jump_index(int count)
 static bool pad_list_ctx(void)
 {
 	return (pad_ctx == PAD_CTX_ITEM || pad_ctx == PAD_CTX_SPELL ||
-	        pad_ctx == PAD_CTX_STOCK || pad_ctx == PAD_CTX_MENU);
+	        pad_ctx == PAD_CTX_STOCK || pad_ctx == PAD_CTX_MENU ||
+	        pad_ctx == PAD_CTX_HOT);
 }
 
 static void pad_list_jump(int rfrac)
@@ -426,14 +460,84 @@ static void pad_list_jump(int rfrac)
 void pad_update(u32b buttons, int ldir, int rdir, int rfrac, u32b now_ms)
 {
 	u32b pressed = buttons & ~pad_old_buttons;
+	u32b released = pad_old_buttons & ~buttons;
 	int dir = ldir;
 	u32b b;
+	bool busy;
 
 	pad_old_buttons = buttons;
 
 	if (pressed || ldir != 5 || rdir != 5) pad_used = TRUE;
 
 	pad_check_rumble();
+
+	/* Hot lists: tell a tap from a hold */
+	if (pad_hot_state != HOT_IDLE)
+	{
+		if (released & pad_hot_btn)
+		{
+			/* Tap: the most recent entry. Release of a shown list: use the
+			 * highlighted entry (also fine if the list isn't up yet). */
+			if (pad_hot_state == HOT_PENDING)
+			{
+				pad_hot_key_list = pad_hot_cur;
+				pad_key(PAD_KEY_HOTTAP);
+			}
+			else if (pad_hot_state == HOT_OPEN)
+				pad_key(PAD_KEY_SELECT);
+			pad_hot_state = HOT_IDLE;
+			pad_hot_btn = 0;
+		}
+		else if (pad_hot_state == HOT_PENDING)
+		{
+			if (pressed & PAD_X)
+			{
+				pad_hot_key_list = pad_hot_cur;
+				pad_key(PAD_KEY_HOTBROWSE);
+				pad_hot_state = HOT_DONE;
+				pressed &= ~PAD_X;
+			}
+			else if ((s32b)(now_ms - pad_hot_t0) >= pad_hot_hold)
+			{
+				pad_hot_key_list = pad_hot_cur;
+				pad_key(PAD_KEY_HOT);
+				pad_hot_state = HOT_OPEN;
+			}
+		}
+	}
+	else if (pad_ctx == PAD_CTX_PLAY && pad_hot_enabled && !(buttons & PAD_MOD))
+	{
+		for (b = 1; b <= PAD_RT; b <<= 1)
+		{
+			int l;
+			if (!(pressed & b)) continue;
+			if ((l = pad_hot_for_button(b)) < 0) continue;
+			pad_hot_state = HOT_PENDING;
+			pad_hot_cur = l;
+			pad_hot_btn = b;
+			pad_hot_t0 = now_ms;
+			break;
+		}
+	}
+
+	/* The held hot-list button does nothing else (in a browser, a held
+	 * D-pad direction would otherwise move the cursor) */
+	if (pad_hot_state != HOT_IDLE)
+	{
+		buttons &= ~pad_hot_btn;
+		pressed &= ~pad_hot_btn;
+	}
+
+	/* Waiting to see if it's a tap, or the list is about to come up:
+	 * don't play meanwhile */
+	busy = ((pad_hot_state == HOT_PENDING || pad_hot_state == HOT_OPEN) &&
+	        pad_ctx == PAD_CTX_PLAY);
+	if (busy)
+	{
+		pressed = 0;
+		dir = 5;
+		rdir = 5;
+	}
 
 	/* Buttons, in a fixed order */
 	for (b = 1; b <= PAD_RT; b <<= 1)
@@ -487,6 +591,8 @@ void pad_release(void)
 	pad_held_dir = 5;
 	pad_held_rdir = 5;
 	pad_jump_sent = -1;
+	pad_hot_state = HOT_IDLE;
+	pad_hot_btn = 0;
 }
 
 
@@ -773,4 +879,801 @@ void pad_item_menu(void)
 	command_cmd = custom_command[cmds[choice]].m_catch;
 	cmd_custom((byte)cmds[choice]);
 	pad_preselect_item = PAD_NO_ITEM;
+}
+
+
+
+/*** Hot lists ***/
+
+/*
+ * Each hot list belongs to a button. Its first row is the entry last used
+ * from it, then come the pinned entries (which keep their places, so the
+ * most recent entry can be listed twice). Entries are spells (by spellbook
+ * kind and spell number, so moving the book doesn't matter) or items (by
+ * kind). Pins are saved per character in the [Hotlist-<name>] section of
+ * the config file.
+ *
+ * Config, [Controller] section:
+ *   hot_lists = 0         turn hot lists off (the old bindings come back)
+ *   hot_hold = 220        ms to hold a button before its list shows
+ *   hot_rt = 0 (etc.)     turn off one list: rt, rb, right, left
+ *   hot_right_cmd = E     item lists: the command that uses the items
+ *   hot_right_spells = Hunger   item lists: spells also offered (names
+ *                         containing any of these comma-separated words)
+ */
+
+#define PAD_HOT_LISTS	4
+#define PAD_HOT_PINS	6
+#define PAD_HOT_ROWS	48
+
+#define HOT_RT	0	/* Attack spells */
+#define HOT_RB	1	/* Utility spells */
+
+enum { HOT_NONE = 0, HOT_SPELL, HOT_ITEM };
+
+typedef struct pad_hot_entry pad_hot_entry;
+struct pad_hot_entry
+{
+	byte kind;      	/* HOT_NONE, HOT_SPELL or HOT_ITEM */
+	byte tval, sval;	/* The spellbook, or the item */
+	s16b spell;     	/* Spell in the book (+SPELL_PROJECTED: on an ally) */
+	char cmd;       	/* Command key that uses it */
+	char name[40];  	/* Name, for when it isn't in the pack */
+};
+
+typedef struct pad_hot_list pad_hot_list;
+struct pad_hot_list
+{
+	cptr key;       	/* Config name */
+	cptr title;
+	u32b button;
+	char item_cmd;  	/* Item lists: command that uses the items; 0 = spell list */
+	char words[60]; 	/* Item lists: spells to offer in the browser */
+	bool enabled;
+	pad_hot_entry recent;
+	pad_hot_entry pin[PAD_HOT_PINS];
+	int npins;
+};
+
+static pad_hot_list pad_hot[PAD_HOT_LISTS] =
+{
+	{ "rt",    "Attack spells",  PAD_RT,     0,   "" },
+	{ "rb",    "Utility spells", PAD_RB,     0,   "" },
+	{ "right", "Food",           PAD_DRIGHT, 'E', "Hunger" },
+	{ "left",  "Potions",        PAD_DLEFT,  'q', "Cure,Heal" },
+};
+
+int pad_hot_pin_list = -1;
+bool pad_auto_aim = FALSE;
+static int pad_hot_source = -1;	/* List being used: where "recent" goes */
+static char pad_hot_owner[MAX_CHARS + 1];	/* Character the pins belong to */
+static bool pad_hot_loaded = FALSE;
+
+static void pad_hot_init(void)
+{
+	int l;
+	char name[40];
+
+	pad_hot_enabled = conf_get_int("Controller", "hot_lists", 1) ? TRUE : FALSE;
+	pad_hot_hold = conf_get_int("Controller", "hot_hold", pad_hot_hold);
+
+	for (l = 0; l < PAD_HOT_LISTS; l++)
+	{
+		pad_hot_list *h = &pad_hot[l];
+
+		strnfmt(name, sizeof(name), "hot_%s", h->key);
+		h->enabled = conf_get_int("Controller", name, 1) ? TRUE : FALSE;
+		if (!h->item_cmd) continue;
+
+		{
+			char def[2];
+			cptr v;
+			def[0] = h->item_cmd;
+			def[1] = '\0';
+			strnfmt(name, sizeof(name), "hot_%s_cmd", h->key);
+			v = conf_get_string("Controller", name, def);
+			if (v[0]) h->item_cmd = v[0];
+		}
+		strnfmt(name, sizeof(name), "hot_%s_spells", h->key);
+		my_strcpy(h->words, conf_get_string("Controller", name, h->words), sizeof(h->words));
+	}
+}
+
+static int pad_hot_for_button(u32b b)
+{
+	int l;
+	for (l = 0; l < PAD_HOT_LISTS; l++)
+		if (pad_hot[l].enabled && pad_hot[l].button == b) return l;
+	return -1;
+}
+
+/* The list was shown and has gone: ignore the button until it's released */
+static void pad_hot_closed(void)
+{
+	if (pad_hot_state == HOT_OPEN) pad_hot_state = HOT_DONE;
+}
+
+
+/** Saving **/
+
+static void pad_hot_section(char *buf, size_t len)
+{
+	strnfmt(buf, len, "Hotlist-%s", nick);
+}
+
+static void pad_hot_entry_str(const pad_hot_entry *e, char *buf, size_t len)
+{
+	if (e->kind == HOT_NONE) buf[0] = '\0';
+	else strnfmt(buf, len, "%c %d %d %d %d %s", (e->kind == HOT_SPELL) ? 'S' : 'I',
+		e->tval, e->sval, e->spell, (byte)e->cmd, e->name);
+}
+
+static void pad_hot_entry_parse(cptr s, pad_hot_entry *e)
+{
+	char k;
+	int t, sv, sp, c, n = 0;
+
+	WIPE(e, pad_hot_entry);
+	if (sscanf(s, "%c %d %d %d %d %n", &k, &t, &sv, &sp, &c, &n) < 5 || !n) return;
+	if (k != 'S' && k != 'I') return;
+	e->kind = (k == 'S') ? HOT_SPELL : HOT_ITEM;
+	e->tval = (byte)t;
+	e->sval = (byte)sv;
+	e->spell = (s16b)sp;
+	e->cmd = (char)c;
+	my_strcpy(e->name, s + n, sizeof(e->name));
+}
+
+static void pad_hot_save_key(int l, cptr suffix, const pad_hot_entry *e)
+{
+	char sec[MAX_CHARS + 16], key[40], val[100];
+
+	pad_hot_section(sec, sizeof(sec));
+	strnfmt(key, sizeof(key), "%s%s", pad_hot[l].key, suffix);
+	pad_hot_entry_str(e, val, sizeof(val));
+	conf_set_string(sec, key, val);
+}
+
+static void pad_hot_save_pins(int l)
+{
+	int i;
+	char suffix[8];
+	pad_hot_entry none;
+
+	WIPE(&none, pad_hot_entry);
+	for (i = 0; i < PAD_HOT_PINS; i++)
+	{
+		strnfmt(suffix, sizeof(suffix), "%d", i + 1);
+		pad_hot_save_key(l, suffix, (i < pad_hot[l].npins) ? &pad_hot[l].pin[i] : &none);
+	}
+	conf_save();
+}
+
+/* Load the pins of the current character (once, or when it changes) */
+static void pad_hot_ensure(void)
+{
+	char sec[MAX_CHARS + 16], key[40];
+	int l, i;
+
+	if (pad_hot_loaded && !strcmp(pad_hot_owner, nick)) return;
+	pad_hot_loaded = TRUE;
+	my_strcpy(pad_hot_owner, nick, sizeof(pad_hot_owner));
+	pad_hot_section(sec, sizeof(sec));
+
+	for (l = 0; l < PAD_HOT_LISTS; l++)
+	{
+		pad_hot_list *h = &pad_hot[l];
+
+		strnfmt(key, sizeof(key), "%s_last", h->key);
+		pad_hot_entry_parse(conf_get_string(sec, key, ""), &h->recent);
+
+		h->npins = 0;
+		for (i = 0; i < PAD_HOT_PINS; i++)
+		{
+			strnfmt(key, sizeof(key), "%s%d", h->key, i + 1);
+			pad_hot_entry_parse(conf_get_string(sec, key, ""), &h->pin[h->npins]);
+			if (h->pin[h->npins].kind != HOT_NONE) h->npins++;
+		}
+	}
+}
+
+
+/** Entries **/
+
+static bool pad_hot_same(const pad_hot_entry *a, const pad_hot_entry *b)
+{
+	if (a->kind != b->kind || a->kind == HOT_NONE) return FALSE;
+	if (a->tval != b->tval || a->sval != b->sval) return FALSE;
+	if (a->kind == HOT_SPELL) return (a->spell == b->spell);
+	return (a->cmd == b->cmd);
+}
+
+static int pad_hot_find_pin(int l, const pad_hot_entry *e)
+{
+	int i;
+	for (i = 0; i < pad_hot[l].npins; i++)
+		if (pad_hot_same(&pad_hot[l].pin[i], e)) return i;
+	return -1;
+}
+
+/* Inventory slot of the entry's spellbook, or -1 */
+static int pad_hot_find_book(const pad_hot_entry *e)
+{
+	int i;
+	for (i = 0; i < INVEN_WIELD && i < 26; i++)
+		if (inventory[i].tval == e->tval && inventory[i].sval == e->sval) return i;
+	return -1;
+}
+
+/* Inventory slot of the entry's item (that its command accepts), or -1 */
+static int pad_hot_find_item(const pad_hot_entry *e, int *count)
+{
+	int i, first = -1, cmd = pad_find_cmd(e->cmd);
+
+	if (count) *count = 0;
+	for (i = 0; i < INVEN_WIELD; i++)
+	{
+		if (inventory[i].tval != e->tval || inventory[i].sval != e->sval) continue;
+		if (cmd >= 0 && !command_tester_okay(cmd, i)) continue;
+		if (first < 0) first = i;
+		if (count) *count += inventory[i].number;
+	}
+	return first;
+}
+
+/* Spell lines look like "  a) Name<padding to 30>Lv Mana Fail" */
+static void pad_spell_name(int book, int spell, char *buf, size_t len)
+{
+	cptr line = spell_info[book][spell % SPELL_PROJECTED];
+	size_t n;
+
+	buf[0] = '\0';
+	if (strlen(line) <= 5) return;
+	my_strcpy(buf, line + 5, MIN(len, 31));
+	for (n = strlen(buf); n > 0 && buf[n - 1] == ' '; n--) buf[n - 1] = '\0';
+}
+
+static int pad_spell_mana(int book, int spell)
+{
+	cptr line = spell_info[book][spell % SPELL_PROJECTED];
+	int lv, mana;
+
+	if (strlen(line) <= 35) return -1;
+	if (sscanf(line + 35, "%d %d", &lv, &mana) != 2) return -1;
+	return mana;
+}
+
+static bool pad_spell_known(int book, int spell)
+{
+	byte f = spell_flag[book * SPELLS_PER_BOOK + (spell % SPELL_PROJECTED)];
+	if (spell_info[book][spell % SPELL_PROJECTED][0] == '\0') return FALSE;
+	return ((f & PY_SPELL_LEARNED) && !(f & PY_SPELL_FORGOTTEN)) ? TRUE : FALSE;
+}
+
+static bool pad_hot_make_spell(pad_hot_entry *e, int book, int spell)
+{
+	WIPE(e, pad_hot_entry);
+	if (book < 0 || book >= INVEN_WIELD || book >= 26 || !inventory[book].tval) return FALSE;
+	if (spell < 0 || (spell % SPELL_PROJECTED) >= SPELLS_PER_BOOK) return FALSE;
+	e->kind = HOT_SPELL;
+	e->tval = inventory[book].tval;
+	e->sval = inventory[book].sval;
+	e->spell = (s16b)spell;
+	e->cmd = cmd_cast_key();
+	pad_spell_name(book, spell, e->name, sizeof(e->name));
+	return TRUE;
+}
+
+static bool pad_hot_make_item(pad_hot_entry *e, char cmd, int item)
+{
+	cptr nm;
+
+	WIPE(e, pad_hot_entry);
+	if (item < 0 || item >= INVEN_WIELD || !inventory[item].tval) return FALSE;
+	e->kind = HOT_ITEM;
+	e->tval = inventory[item].tval;
+	e->sval = inventory[item].sval;
+	e->cmd = cmd;
+
+	/* The name of one, without "a"/"an"/a count in front */
+	nm = (inventory_name_one && inventory_name_one[item] && inventory_name_one[item][0]) ?
+		inventory_name_one[item] : inventory_name[item];
+	if (!strncmp(nm, "a ", 2)) nm += 2;
+	else if (!strncmp(nm, "an ", 3)) nm += 3;
+	else if (isdigit((unsigned char)nm[0]))
+	{
+		while (isdigit((unsigned char)*nm)) nm++;
+		while (*nm == ' ') nm++;
+	}
+	my_strcpy(e->name, nm, sizeof(e->name));
+	return TRUE;
+}
+
+/* Name, a short note (mana, count or why not) and whether it can be used now */
+static bool pad_hot_describe(const pad_hot_entry *e, char *name, size_t len,
+	char *info, size_t ilen)
+{
+	info[0] = '\0';
+	my_strcpy(name, e->name, len);
+
+	if (e->kind == HOT_SPELL)
+	{
+		int book = pad_hot_find_book(e), mana;
+
+		if (book < 0)
+		{
+			my_strcpy(info, "no book", ilen);
+			return FALSE;
+		}
+		pad_spell_name(book, e->spell, name, len);
+		if (!name[0]) my_strcpy(name, e->name, len);
+		if (e->spell >= SPELL_PROJECTED) my_strcat(name, " (ally)", len);
+		if (!pad_spell_known(book, e->spell))
+		{
+			my_strcpy(info, "unknown", ilen);
+			return FALSE;
+		}
+		mana = pad_spell_mana(book, e->spell);
+		if (mana >= 0) strnfmt(info, ilen, "%dsp", mana);
+		return (mana < 0 || mana <= p_ptr->csp) ? TRUE : FALSE;
+	}
+
+	if (e->kind == HOT_ITEM)
+	{
+		int count;
+
+		if (pad_hot_find_item(e, &count) < 0)
+		{
+			my_strcpy(info, "none", ilen);
+			return FALSE;
+		}
+		strnfmt(info, ilen, "x%d", count);
+		return TRUE;
+	}
+
+	return FALSE;
+}
+
+/* Pin the entry to list 'l', or unpin it if it's pinned already */
+static void pad_hot_toggle(int l, const pad_hot_entry *e)
+{
+	pad_hot_list *h = &pad_hot[l];
+	int i = pad_hot_find_pin(l, e);
+
+	if (e->kind == HOT_NONE) return;
+
+	if (i >= 0)
+	{
+		for (; i < h->npins - 1; i++) h->pin[i] = h->pin[i + 1];
+		h->npins--;
+		WIPE(&h->pin[h->npins], pad_hot_entry);
+		c_msg_print(format("Unpinned %s from %s.", e->name, h->title));
+	}
+	else if (h->npins >= PAD_HOT_PINS)
+	{
+		c_msg_print(format("%s is full (%d). Unpin one first.", h->title, PAD_HOT_PINS));
+		return;
+	}
+	else
+	{
+		h->pin[h->npins++] = *e;
+		c_msg_print(format("Pinned %s to %s (%d/%d).", e->name, h->title,
+			h->npins, PAD_HOT_PINS));
+	}
+	pad_hot_save_pins(l);
+}
+
+static void pad_hot_set_recent(int l, const pad_hot_entry *e)
+{
+	if (pad_hot_same(&pad_hot[l].recent, e)) return;
+	pad_hot[l].recent = *e;
+	pad_hot_save_key(l, "_last", e);
+}
+
+void pad_hot_note(byte cmd, int item, int spell, bool aimed)
+{
+	custom_command_type *cc_ptr;
+	pad_hot_entry e;
+	int l;
+
+	if (!pad_hot_enabled || cmd >= custom_commands) return;
+	if (item < 0 || item >= INVEN_WIELD) return;
+	pad_hot_ensure();
+	cc_ptr = &custom_command[cmd];
+
+	if (spell >= 0)
+	{
+		/* Casting only (not studying) */
+		if (cc_ptr->m_catch != cmd_cast_key()) return;
+		if (!pad_hot_make_spell(&e, item, spell)) return;
+
+		/* Used from a list: that list. Otherwise attack or utility. */
+		l = (pad_hot_source >= 0) ? pad_hot_source : (aimed ? HOT_RT : HOT_RB);
+		pad_hot_set_recent(l, &e);
+		return;
+	}
+
+	/* Items: the lists that use that command */
+	for (l = 0; l < PAD_HOT_LISTS; l++)
+	{
+		if (!pad_hot[l].item_cmd || pad_hot[l].item_cmd != cc_ptr->m_catch) continue;
+		if (pad_hot_source >= 0 && pad_hot_source != l) continue;
+		if (!pad_hot_make_item(&e, cc_ptr->m_catch, item)) return;
+		pad_hot_set_recent(l, &e);
+	}
+}
+
+void pad_hot_pin_spell(int book, int spell)
+{
+	pad_hot_entry e;
+
+	if (pad_hot_pin_list < 0) return;
+	pad_hot_ensure();
+	if (!pad_hot_make_spell(&e, book, spell)) return;
+	pad_hot_toggle(pad_hot_pin_list, &e);
+}
+
+bool pad_hot_spell_pinned(int book, int spell)
+{
+	pad_hot_entry e;
+
+	if (pad_hot_pin_list < 0) return FALSE;
+	pad_hot_ensure();
+	if (!pad_hot_make_spell(&e, book, spell)) return FALSE;
+	return (pad_hot_find_pin(pad_hot_pin_list, &e) >= 0);
+}
+
+
+/** Using entries **/
+
+static void pad_hot_use(int l, const pad_hot_entry *entry)
+{
+	pad_hot_entry e = *entry;	/* "recent" may change while it's used */
+	int cmd, slot;
+
+	if (e.kind == HOT_SPELL)
+	{
+		slot = pad_hot_find_book(&e);
+		if (slot < 0)
+		{
+			c_msg_print(format("You don't have the book for %s.", e.name));
+			return;
+		}
+		if (!pad_spell_known(slot, e.spell))
+		{
+			c_msg_print(format("You can't cast %s.", e.name));
+			return;
+		}
+		cmd = pad_find_cmd(cmd_cast_key());
+		if (cmd < 0) return;
+
+		/* The book and spell are chosen already; aim at the closest
+		 * monster (but ask which ally for a spell on an ally) */
+		pad_preselect_item = slot;
+		spellcasting_spell = e.spell;
+		pad_auto_aim = (e.spell < SPELL_PROJECTED);
+	}
+	else if (e.kind == HOT_ITEM)
+	{
+		cmd = pad_find_cmd(e.cmd);
+		slot = pad_hot_find_item(&e, NULL);
+		if (cmd < 0) return;
+		if (slot < 0)
+		{
+			c_msg_print(format("You have no %s.", e.name));
+			return;
+		}
+		pad_preselect_item = slot;
+	}
+	else return;
+
+	pad_hot_source = l;
+	command_cmd = custom_command[cmd].m_catch;
+	cmd_custom((byte)cmd);
+
+	pad_hot_source = -1;
+	pad_preselect_item = PAD_NO_ITEM;
+	spellcasting_spell = -1;
+	pad_auto_aim = FALSE;
+}
+
+
+/** The list and the item browser **/
+
+typedef struct pad_hot_row pad_hot_row;
+struct pad_hot_row
+{
+	pad_hot_entry e;
+	bool recent;	/* The "last used" row */
+	int pin;    	/* Pin number, or -1 */
+	bool more;  	/* "Browse..." row */
+};
+
+/* Rows of a hot list: most recent, pins, then "Browse..." */
+static int pad_hot_rows_list(int l, pad_hot_row *rows)
+{
+	pad_hot_list *h = &pad_hot[l];
+	int i, n = 0;
+
+	if (h->recent.kind != HOT_NONE)
+	{
+		WIPE(&rows[n], pad_hot_row);
+		rows[n].e = h->recent;
+		rows[n].recent = TRUE;
+		rows[n].pin = -1;
+		n++;
+	}
+	for (i = 0; i < h->npins; i++)
+	{
+		WIPE(&rows[n], pad_hot_row);
+		rows[n].e = h->pin[i];
+		rows[n].pin = i;
+		n++;
+	}
+	WIPE(&rows[n], pad_hot_row);
+	rows[n].pin = -1;
+	rows[n].more = TRUE;
+	n++;
+	return n;
+}
+
+static bool pad_hot_words_match(cptr name, cptr words)
+{
+	char buf[60], *w, *next;
+
+	if (!words[0]) return FALSE;
+	my_strcpy(buf, words, sizeof(buf));
+	for (w = buf; w && *w; w = next)
+	{
+		next = strchr(w, ',');
+		if (next) *next++ = '\0';
+		while (*w == ' ') w++;
+		if (*w && my_stristr(name, w)) return TRUE;
+	}
+	return FALSE;
+}
+
+/* Rows of an item list's browser: the items, matching spells, "Other spells..." */
+static int pad_hot_rows_browse(int l, pad_hot_row *rows)
+{
+	pad_hot_list *h = &pad_hot[l];
+	int i, j, s, n = 0, cmd = pad_find_cmd(h->item_cmd);
+	bool books = FALSE;
+	pad_hot_entry e;
+	char nm[40];
+
+	/* Items the command accepts, one row per kind */
+	for (i = 0; cmd >= 0 && i < INVEN_WIELD && n < PAD_HOT_ROWS - 1; i++)
+	{
+		if (!inventory[i].tval || !command_tester_okay(cmd, i)) continue;
+		if (!pad_hot_make_item(&e, h->item_cmd, i)) continue;
+		for (j = 0; j < n; j++) if (pad_hot_same(&rows[j].e, &e)) break;
+		if (j < n) continue;
+		WIPE(&rows[n], pad_hot_row);
+		rows[n].e = e;
+		rows[n].pin = -1;
+		n++;
+	}
+
+	/* Known spells whose names match */
+	for (i = 0; i < INVEN_WIELD && i < 26; i++)
+	{
+		if (!inventory[i].tval || inventory[i].tval != c_info[pclass].spell_book) continue;
+		books = TRUE;
+		for (s = 0; s < SPELLS_PER_BOOK && n < PAD_HOT_ROWS - 1; s++)
+		{
+			if (spell_info[i][s][0] == '\0') break;
+			if (!pad_spell_known(i, s)) continue;
+			pad_spell_name(i, s, nm, sizeof(nm));
+			if (!pad_hot_words_match(nm, h->words)) continue;
+			if (!pad_hot_make_spell(&e, i, s)) continue;
+			for (j = 0; j < n; j++) if (pad_hot_same(&rows[j].e, &e)) break;
+			if (j < n) continue;
+			WIPE(&rows[n], pad_hot_row);
+			rows[n].e = e;
+			rows[n].pin = -1;
+			n++;
+		}
+	}
+
+	if (books)
+	{
+		WIPE(&rows[n], pad_hot_row);
+		rows[n].pin = -1;
+		rows[n].more = TRUE;
+		n++;
+	}
+	return n;
+}
+
+static void pad_hot_draw(int l, bool browse, pad_hot_row *rows, int n, int cur,
+	int x, int y, int w)
+{
+	pad_hot_list *h = &pad_hot[l];
+	char title[80], name[40], info[16], label[8], line[80];
+	int i;
+
+	window_make(x, y, x + w, y + n + 4);
+	strnfmt(title, sizeof(title), "%s%s", h->title, browse ? ": all" : "");
+	Term_putstr(x + 2, y + 1, w - 3, TERM_YELLOW, title);
+
+	for (i = 0; i < n; i++)
+	{
+		pad_hot_row *r = &rows[i];
+		bool ok = TRUE;
+		byte attr;
+
+		if (r->more)
+		{
+			if (browse) my_strcpy(name, "Other spells...", sizeof(name));
+			else if (h->item_cmd) my_strcpy(name, "Browse...", sizeof(name));
+			else my_strcpy(name, "All spells...", sizeof(name));
+			info[0] = '\0';
+			label[0] = '\0';
+		}
+		else
+		{
+			ok = pad_hot_describe(&r->e, name, sizeof(name), info, sizeof(info));
+			if (browse) my_strcpy(label, (pad_hot_find_pin(l, &r->e) >= 0) ? "+" : "", sizeof(label));
+			else if (r->recent) my_strcpy(label, "Last", sizeof(label));
+			else strnfmt(label, sizeof(label), "%d", r->pin + 1);
+		}
+
+		attr = ok ? TERM_WHITE : TERM_L_DARK;
+		if (i == cur) attr = TERM_L_BLUE;
+		strnfmt(line, sizeof(line), "%c %-4s %-*.*s %7s", (i == cur) ? '>' : ' ',
+			label, w - 18, w - 18, name, info);
+		Term_putstr(x + 2, y + 2 + i, w - 3, attr, line);
+	}
+
+	Term_putstr(x + 2, y + 2 + n, w - 3, TERM_SLATE,
+		browse ? "A: use  Y: pin/unpin  B: back" :
+		         "Release/A: use  Stick: choose  Y: pin");
+	Term_putstr(x + 2, y + 3 + n, w - 3, TERM_SLATE,
+		browse ? "" : "X: all  B: cancel");
+}
+
+/*
+ * Show a hot list (or an item list's browser). Returns the chosen row in
+ * *out and its index, -1 if cancelled, or -2 for X (open the browser).
+ */
+static int pad_hot_menu(int l, bool browse, pad_hot_row *out)
+{
+	pad_hot_row rows[PAD_HOT_ROWS];
+	int n, cur = 0, result = -1, old_ctx, x, y = 1, w = 46;
+	char k;
+
+	n = browse ? pad_hot_rows_browse(l, rows) : pad_hot_rows_list(l, rows);
+	if (!n)
+	{
+		c_msg_print(format("You have nothing for %s.", pad_hot[l].title));
+		return -1;
+	}
+
+	if (w > Term->wid - 2) w = Term->wid - 2;
+	x = Term->wid - w - 1;
+
+	Term_save();
+	if (!screen_icky)
+	{
+		section_icky_row = y + n + 5;
+		section_icky_col = -w - 2;
+	}
+	old_ctx = pad_set_ctx(PAD_CTX_HOT);
+
+	while (TRUE)
+	{
+		if (cur >= n) cur = n - 1;
+		if (cur < 0) cur = 0;
+
+		Term_load();
+		Term_save();
+		pad_hot_draw(l, browse, rows, n, cur, x, y, w);
+		Term_fresh();
+
+		k = inkey();
+
+		if (k == PAD_KEY_UP) cur = (cur + n - 1) % n;
+		else if (k == PAD_KEY_DOWN) cur = (cur + 1) % n;
+		else if (k == PAD_KEY_JUMP) cur = pad_jump_index(n);
+		else if (k == PAD_KEY_SELECT || k == '\r' || k == '\n' || k == ' ')
+		{
+			result = cur;
+			break;
+		}
+		else if (k >= '1' && k <= '9' && (k - '1') < n)
+		{
+			result = k - '1';
+			break;
+		}
+		else if (k == ESCAPE) break;
+		else if ((k == PAD_KEY_HOTBROWSE || k == 'x' || k == 'X') && !browse)
+		{
+			result = -2;
+			break;
+		}
+		else if (k == PAD_KEY_PIN || k == 'y' || k == 'Y')
+		{
+			if (rows[cur].more) continue;
+			pad_hot_toggle(l, &rows[cur].e);
+			if (!browse)
+			{
+				pad_hot_entry was = rows[cur].e;
+				int i;
+				n = pad_hot_rows_list(l, rows);
+				/* Stay on the same entry if it's still listed */
+				for (i = 0; i < n; i++)
+					if (pad_hot_same(&rows[i].e, &was)) { cur = i; break; }
+				if (!screen_icky) section_icky_row = y + n + 5;
+			}
+		}
+	}
+
+	pad_set_ctx(old_ctx);
+	Term_load();
+	section_icky_row = section_icky_col = 0;
+
+	if (result >= 0) *out = rows[result];
+	return result;
+}
+
+/* The full spell list; Y pins to list 'l' */
+static void pad_hot_spell_browser(int l)
+{
+	int cmd = pad_find_cmd(cmd_cast_key());
+
+	if (cmd < 0) return;
+	pad_hot_pin_list = l;
+	pad_hot_source = l;
+	command_cmd = custom_command[cmd].m_catch;
+	cmd_custom((byte)cmd);
+	pad_hot_pin_list = -1;
+	pad_hot_source = -1;
+}
+
+static void pad_hot_browse(int l)
+{
+	pad_hot_row row;
+
+	if (!pad_hot[l].item_cmd)
+	{
+		pad_hot_spell_browser(l);
+		return;
+	}
+	if (pad_hot_menu(l, TRUE, &row) < 0) return;
+	if (row.more) pad_hot_spell_browser(l);
+	else pad_hot_use(l, &row.e);
+}
+
+void pad_hot_command(char key)
+{
+	int l = pad_hot_key_list, r;
+	pad_hot_row row;
+
+	if (l < 0 || l >= PAD_HOT_LISTS)
+	{
+		pad_hot_closed();
+		return;
+	}
+	pad_hot_ensure();
+
+	/* Tap: the most recent entry, or the browser if there's none */
+	if (key == PAD_KEY_HOTTAP)
+	{
+		if (pad_hot[l].recent.kind != HOT_NONE) pad_hot_use(l, &pad_hot[l].recent);
+		else pad_hot_browse(l);
+		return;
+	}
+
+	if (key == PAD_KEY_HOTBROWSE)
+	{
+		pad_hot_browse(l);
+		return;
+	}
+
+	/* Held: the list */
+	r = pad_hot_menu(l, FALSE, &row);
+	pad_hot_closed();
+	if (r == -2 || (r >= 0 && row.more)) pad_hot_browse(l);
+	else if (r >= 0) pad_hot_use(l, &row.e);
 }

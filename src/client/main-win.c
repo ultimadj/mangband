@@ -2278,7 +2278,7 @@ static void init_windows(void)
 	WIPE(td, term_data);
 
     sprintf(version, "Mangband %d.%d.%d",
-			CLIENT_VERSION_MAJOR, CLIENT_VERSION_MINOR, CLIENT_VERSION_PATCH);
+			CLIENT_VERSION_MAJOR, CLIENT_VERSION_MINOR, MANGBAND_BUILD);
 	td->s = version;
 	td->keys = 1024;
 	td->rows = 24;

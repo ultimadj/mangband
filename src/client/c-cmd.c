@@ -28,6 +28,7 @@ void cmd_custom(byte i)
 	char entry[60];
 	bool need_second, need_target;
 	bool projected = FALSE;
+	int hot_spell = -1;	/* Spell cast, for the controller hot lists */
 	byte second_item_tester = 0;
 
 	/* Byte is always 0, check if its > max */
@@ -192,6 +193,7 @@ void cmd_custom(byte i)
 		}
 		advance_prompt();
 		projected = (spell >= SPELL_PROJECTED);
+		hot_spell = spell;
 		if (cc_ptr->flag & COMMAND_SPELL_INDEX)
 		{
 			value = index - indoff;
@@ -288,6 +290,10 @@ void cmd_custom(byte i)
 		entry[1] = '\0';
 	}
 
+	/* Controller hot list: aim at the closest monster, falling back to the
+	 * target (see target_closest_or_dir() on the server) */
+	if (pad_auto_aim && dir < 0 && dir > -10) dir -= 10;
+
 
 	/* Remember an aimed attack spell, so it can be cast again (controller LB).
 	 * Spells without a target (heal, detect...) and spells projected onto
@@ -303,6 +309,13 @@ void cmd_custom(byte i)
 		my_strcpy(last_spell.entry, entry, sizeof(last_spell.entry));
 		last_spell.valid = TRUE;
 	}
+
+	/* Controller hot lists: remember the most recent spell or item */
+	if ((cc_ptr->flag & COMMAND_NEED_SPELL) && (cc_ptr->flag & COMMAND_SPELL_BOOK))
+		pad_hot_note(i, item, hot_spell, (need_target && !projected));
+	else if ((cc_ptr->flag & COMMAND_NEED_ITEM) &&
+	         !(cc_ptr->flag & (COMMAND_ITEM_QUICK | COMMAND_ITEM_STORE)))
+		pad_hot_note(i, item, -1, FALSE);
 
 	send_custom_command(i, item, dir, value, entry);
 }
@@ -410,6 +423,14 @@ void process_command()
 			command_cmd = cmd_cast_key();
 			process_command();
 		}
+		return;
+	}
+
+	/* Controller: hot lists (show, tap, browse) */
+	if (command_cmd == PAD_KEY_HOT || command_cmd == PAD_KEY_HOTTAP ||
+	    command_cmd == PAD_KEY_HOTBROWSE)
+	{
+		pad_hot_command(command_cmd);
 		return;
 	}
 

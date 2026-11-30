@@ -6,9 +6,9 @@
  * Current version number of the MAngband client
  */
 
-#define CLIENT_VERSION_MAJOR	1
-#define CLIENT_VERSION_MINOR	5
-#define CLIENT_VERSION_PATCH	3
+#define CLIENT_VERSION_MAJOR	2
+#define CLIENT_VERSION_MINOR	1
+#define CLIENT_VERSION_PATCH	0	/* Protocol only: shown as the build number (MANGBAND_BUILD) */
 
 /*
  * This value specifys the suffix to the version info sent to the metaserver.

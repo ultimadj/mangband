@@ -7,9 +7,9 @@
  * Current version number of MAngband.
  */
 
-#define SERVER_VERSION_MAJOR	1
-#define SERVER_VERSION_MINOR	5
-#define SERVER_VERSION_PATCH	3
+#define SERVER_VERSION_MAJOR	2
+#define SERVER_VERSION_MINOR	1
+#define SERVER_VERSION_PATCH	0	/* Protocol and lib/edit "V:" lines; shown as the build number */
 
 /*
  * This value specifys the suffix to the version info sent to the metaserver.
@@ -29,6 +29,14 @@
 #define SERVER_VERSION ( \
   SERVER_VERSION_MAJOR << 12 | SERVER_VERSION_MINOR << 8 \
   | SERVER_VERSION_PATCH << 4 | SERVER_VERSION_EXTRA)
+
+/*
+ * Public server list (metaserver). This server is private: it never looks
+ * up, registers with or reports to the metaserver, whatever
+ * REPORT_TO_METASERVER says in mangband.cfg. Define ALLOW_METASERVER when
+ * compiling to bring that back.
+ */
+/* #define ALLOW_METASERVER */
 
 
 /*

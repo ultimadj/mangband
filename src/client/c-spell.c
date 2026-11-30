@@ -164,6 +164,16 @@ static void pad_spell_cursor(int old_row, int row)
 	if (row >= 0) Term_putch(19, 2 + row, TERM_YELLOW, '>');
 }
 
+/* Controller: mark the spells pinned to the hot list being browsed ('+') */
+static void pad_spell_pins(int book, int num)
+{
+	int i;
+
+	if (pad_hot_pin_list < 0) return;
+	for (i = 0; i < num; i++)
+		Term_putch(18, 2 + i, TERM_L_GREEN, pad_hot_spell_pinned(book, i) ? '+' : ' ');
+}
+
 int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 {
 	int		i, num = 0;
@@ -214,7 +224,7 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 		Term_save();
 
 		/* Display a list of spells */
-		print_spells(book);
+		print_spells(book); pad_spell_pins(book, num);
 	}
 
 	/* Controller: show the list with the first spell highlighted */
@@ -224,7 +234,7 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 		{
 			redraw = TRUE;
 			Term_save();
-			print_spells(book);
+			print_spells(book); pad_spell_pins(book, num);
 		}
 		pad_row = 0;
 		pad_spell_cursor(-1, pad_row);
@@ -256,7 +266,7 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 			{
 				redraw = TRUE;
 				Term_save();
-				print_spells(book);
+				print_spells(book); pad_spell_pins(book, num);
 				old_row = -1;
 			}
 			if (choice == PAD_KEY_JUMP) pad_row = pad_jump_index(num);
@@ -264,6 +274,18 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 			else if (choice == PAD_KEY_UP) pad_row = (pad_row + num - 1) % num;
 			else pad_row = (pad_row + 1) % num;
 			pad_spell_cursor(old_row, pad_row);
+			continue;
+		}
+
+		/* Controller: Y pins (or unpins) the highlighted spell to the hot
+		 * list this browser was opened from */
+		if (choice == PAD_KEY_PIN)
+		{
+			if (pad_hot_pin_list >= 0 && redraw && pad_row >= 0 && pad_row < num)
+			{
+				pad_hot_pin_spell(book, pad_row);
+				pad_spell_pins(book, num);
+			}
 			continue;
 		}
 
@@ -336,7 +358,7 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 					Term_save();
 	
 					/* Display a list of spells */
-					print_spells(book);
+					print_spells(book); pad_spell_pins(book, num);
 
 					/* Controller: highlight the first spell */
 					if (pad_row >= 0)
@@ -362,7 +384,7 @@ int get_spell(int *sn, cptr p, cptr prompt, int *bn, bool known, bool bookless)
 				Term_save();
 
 				/* Display a list of spells */
-				print_spells(book);
+				print_spells(book); pad_spell_pins(book, num);
 			}
 
 			/* Hide the list */

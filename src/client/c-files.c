@@ -1481,7 +1481,7 @@ static cptr process_pref_file_expr(char **sp, char *fp)
 			/* Game version */
 			else if (streq(b+1, "VERSION"))
 			{
-				v = format("%d.%d.%d",CLIENT_VERSION_MAJOR,CLIENT_VERSION_MINOR,CLIENT_VERSION_PATCH);
+				v = format("%d.%d.%d",CLIENT_VERSION_MAJOR,CLIENT_VERSION_MINOR,MANGBAND_BUILD);
 			}
 		}
 
@@ -1845,7 +1845,7 @@ void show_remote_peruse(s16b line)
 	/* Show a general "title" + header */
 	special_line_header[60] = '\0';
 	prt(format("[Mangband %d.%d.%d] %60s",CLIENT_VERSION_MAJOR,
-	CLIENT_VERSION_MINOR, CLIENT_VERSION_PATCH, special_line_header), 0, 0);
+	CLIENT_VERSION_MINOR, MANGBAND_BUILD, special_line_header), 0, 0);
 
 	/* Prompt (check if we have extra pages) */
 	if (last > Term->hgt - 6)
@@ -1898,7 +1898,7 @@ void show_file_peruse(s16b line)
 	/* Show a general "title" + header */
 	special_line_header[60] = '\0';
 	prt(format("[Mangband %d.%d.%d] %60s",CLIENT_VERSION_MAJOR,
-	CLIENT_VERSION_MINOR, CLIENT_VERSION_PATCH, special_line_header), 0, 0);
+	CLIENT_VERSION_MINOR, MANGBAND_BUILD, special_line_header), 0, 0);
 
 	/* Prompt (check if we have extra pages) */
 	if (last > Term->hgt - 6)

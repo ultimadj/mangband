@@ -1141,7 +1141,7 @@ errr file_character_server(player_type *p_ptr, cptr name)
 		p_ptr->max_plv,
 		p_ptr->max_dlv,
 		p_ptr->died_from_list,
-		SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, SERVER_VERSION_PATCH);
+		SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, MANGBAND_BUILD);
 
 #ifndef DEBUG
 	/* Leave it at that for characters lower than level 20 */
@@ -1158,10 +1158,10 @@ errr file_character_server(player_type *p_ptr, cptr name)
 	/* Begin dump */
 	if (cfg_ironman)
 		file_putf(fff, "  [Ironman Mangband %d.%d.%d Character Dump]\n\n",
-		        SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, SERVER_VERSION_PATCH);
+		        SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, MANGBAND_BUILD);
 	else
 		file_putf(fff, "  [Mangband %d.%d.%d Character Dump]\n\n",
-		        SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, SERVER_VERSION_PATCH);
+		        SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, MANGBAND_BUILD);
 
 	/* Display the player info */
 	display_player_server(p_ptr, buffer);
@@ -1807,7 +1807,7 @@ static bool do_cmd_help_aux(player_type *p_ptr, cptr name, cptr what, int line, 
 #if 0
 		/* Show a general "title" */
 		prt(format("[MAngband %d.%d.%d, %s, Line %d/%d]",
-		           SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, SERVER_VERSION_PATCH,
+		           SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, MANGBAND_BUILD,
 		           caption, line, size), 0, 0);
 
 
@@ -2837,7 +2837,7 @@ static errr top_twenty(player_type *p_ptr)
 
 	/* Save the version */
 	sprintf(the_score.what, "%u.%u.%u",
-	        SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, SERVER_VERSION_PATCH);
+	        SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, MANGBAND_BUILD);
 
 	/* Calculate and save the points */
 	sprintf(the_score.pts, "%9lu", (long)total_points(p_ptr));
@@ -2929,7 +2929,7 @@ static errr predict_score(player_type *p_ptr, int line)
 
 	/* Save the version */
 	sprintf(the_score.what, "%u.%u.%u",
-	        SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, SERVER_VERSION_PATCH);
+	        SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, MANGBAND_BUILD);
 
 	/* Calculate and save the points */
 	sprintf(the_score.pts, "%9lu", (long)total_points(p_ptr));

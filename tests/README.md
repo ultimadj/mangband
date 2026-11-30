@@ -1,0 +1,51 @@
+# Tests
+
+These tests describe how the game is meant to behave. Each test is named after
+one behaviour, such as `tap_rt_uses_most_recent_attack_spell` or
+`release_after_list_closed_does_nothing`. When a test fails, its name says
+which promise was broken.
+
+## Running
+
+From the `mangband` folder:
+
+```
+powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1           # everything
+powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1 -NoSmoke  # unit tests only
+```
+
+You need the Visual Studio C build tools; the script finds them with
+`vswhere`. The smoke test runs the real `mangband.exe`, so build the server
+first. Build output goes to `tests\build\`.
+
+## What's covered
+
+| Suite | File | Covers |
+|---|---|---|
+| version | `unit/test_version.c` | Version 2.1 (shown as 2.1.<build>). The server's client-version check compares versions in order (2.1.0 is newer than 1.5.3), and which clients it accepts. |
+| controller | `unit/test_pad.c` | Hot lists: tap and hold timing, hold + X, which button opens which list, LB + D-pad quick-slots, turning lists off, list buttons, what counts as most recent (attack vs utility, items by command), list order (the most recent entry can appear twice), pinning (at most 6), saving per character, finding books and items after they move, greyed-out entries, casting with auto-aim, the food and potion browsers. Also the earlier controller fixes in `BUGS.md`: the item menu (#1, #2, #4, #8), Identify (#5), Y for the maximum quantity (#6), and pointing into lists with the right stick (#7, #9). |
+| server-smoke | `smoke/server-smoke.ps1` | The server starts with the 2.1.0 data files, reports version 2.1.0, ignores `REPORT_TO_METASERVER = true`, never reports to the metaserver, and opens no UDP socket. It runs on port 18396 from a copy of the config and is killed without saving. |
+
+## How the unit tests work
+
+`test_pad.c` includes `src/client/c-pad.c` directly, so it can call the
+file's static functions. Everything else the controller code uses is
+replaced with a small fake at the top of the test file: the key queue, the
+config file, the inventory, the spell list, the commands, menus and
+messages. Tests drive it the way the platform layer does, by calling
+`pad_update()` with buttons and a time in milliseconds, and then check the
+keys it sent.
+
+`test.h` holds the whole framework. `CHECK`, `CHECK_INT` and `CHECK_STR`
+record a failure and keep going, and `RUN` resets everything between tests.
+
+## Not covered yet
+
+These are tested by hand for now:
+
+- `BUGS.md` #3: the server keeps only one dig waiting (`recv_command` in
+  `src/server/net-game.c`).
+- Drawing the hot list and the `+` marks in the spell list.
+- The client side of auto-aim: `c_get_dir` answering on its own, and
+  `cmd_custom` turning the direction into "closest monster". The tests check
+  that hot lists turn auto-aim on and off.

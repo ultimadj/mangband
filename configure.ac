@@ -2,7 +2,7 @@
 # Process this file with autoconf to produce a configure script.
 
 AC_PREREQ(2.56)
-AC_INIT(mangband, 1.5.3, team@mangband.org)
+AC_INIT(mangband, 2.1.1, team@mangband.org)
 AM_INIT_AUTOMAKE(mangband, 1.5.3)
 AM_CONFIG_HEADER(src/config.h)
 AC_CANONICAL_HOST

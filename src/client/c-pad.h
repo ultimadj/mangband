@@ -19,9 +19,13 @@
 #define PAD_KEY_RECAST  '\x98'	/* Cast the last spell again */
 #define PAD_KEY_CAST    '\x99'	/* Cast a spell or prayer (by class) */
 #define PAD_KEY_JUMP    '\x9A'	/* Lists: jump to row pad_jump_index() */
+#define PAD_KEY_HOT     '\x9B'	/* Hot list held: show it */
+#define PAD_KEY_HOTTAP  '\x9C'	/* Hot list tapped: use its most recent entry */
+#define PAD_KEY_HOTBROWSE '\x9D'	/* Hot list + X: open its full browser */
+#define PAD_KEY_PIN     '\x9E'	/* Pin/unpin the entry under the cursor (Y) */
 
 #define is_pad_key(K) \
-	((byte)(K) >= (byte)PAD_KEY_UP && (byte)(K) <= (byte)PAD_KEY_JUMP)
+	((byte)(K) >= (byte)PAD_KEY_UP && (byte)(K) <= (byte)PAD_KEY_PIN)
 
 /*
  * Input contexts: what kind of prompt is waiting for input.
@@ -41,7 +45,8 @@ enum
 	PAD_CTX_TEXT,   	/* Text entry */
 	PAD_CTX_INTERACT,	/* Server-driven screen (help, DM menu...) */
 	PAD_CTX_STORE,  	/* Shop, waiting for a command */
-	PAD_CTX_STOCK   	/* Shop, "Which item?" */
+	PAD_CTX_STOCK,  	/* Shop, "Which item?" */
+	PAD_CTX_HOT     	/* A hot list, or a hot list's item browser */
 };
 
 /* Buttons, as reported by the platform layer */
@@ -105,6 +110,30 @@ extern void pad_item_menu(void);
 
 /* Command menu with voice search (Start button), in c-cmd0.c */
 extern char do_cmd_voice_menu(void);
+
+/*
+ * Hot lists: hold RT, RB, D-pad right or D-pad left for a list of the most
+ * recent entry plus pinned ones; tap to use the most recent one.
+ */
+
+/* Run a PAD_KEY_HOT, PAD_KEY_HOTTAP or PAD_KEY_HOTBROWSE key (c-cmd.c) */
+extern void pad_hot_command(char key);
+
+/* Browsers: the list that Y pins to, or -1 */
+extern int pad_hot_pin_list;
+
+/* Spell browser: Y on spell 'spell' of the book in inventory slot 'book' */
+extern void pad_hot_pin_spell(int book, int spell);
+
+/* Spell browser: is that spell pinned to pad_hot_pin_list? */
+extern bool pad_hot_spell_pinned(int book, int spell);
+
+/* A command was sent (cmd_custom): remember it as a list's most recent
+ * entry. 'spell' is -1 for item commands. */
+extern void pad_hot_note(byte cmd, int item, int spell, bool aimed);
+
+/* Hot-list casts aim at the closest monster without asking (c_get_dir) */
+extern bool pad_auto_aim;
 
 /* Cast the last spell again; the cast/pray key for this class (c-cmd.c) */
 extern bool cmd_cast_again(void);

@@ -14,6 +14,7 @@
  */
 #include "mangband.h"
 #include "net-server.h"
+#include "version-check.h"
 
 #define ONE_SECOND	1000000 /* 1 million "microseconds" */
 
@@ -433,8 +434,10 @@ void setup_network_server()
 	network_reset();
 
 	/** Add UDP */
-	/* Meta-server */
+	/* Meta-server (not even a DNS lookup unless it's compiled in) */
+#ifdef ALLOW_METASERVER
 	first_sender = add_sender(NULL, cfg_meta_address, 8800, ONE_SECOND * 4, report_to_meta);
+#endif
 
 	/** Add listeners **/
 	/* Game */
@@ -555,6 +558,9 @@ int report_to_meta(int data1, data data2) {
 
 	/* Abort if the user doesn't want to report */
 	if (!cfg_report_to_meta) return 1;
+#ifndef ALLOW_METASERVER
+	return 1;
+#endif
 	
 	/* If this is the first time called, initialize our hostname */
 	if (!init)
@@ -1152,45 +1158,15 @@ bool client_names_ok(char *nick_name, char *real_name, char *host_name)
  * if you don't care about that particular value. */
 bool client_version_atleast(u16b version, int at_major, int at_minor, int at_patch)
 {
-	u16b major, minor, patch, extra;
-	major = (version & 0xF000) >> 12;
-	minor = (version & 0xF00) >> 8;
-	patch = (version & 0xF0) >> 4;
-	extra = (version & 0xF);
-
-	if (major < at_major) return FALSE;
-	if (minor < at_minor) return FALSE;
-	if (patch < at_patch) return FALSE;
-
-	return TRUE;
+	return version_atleast(version, at_major, at_minor, at_patch);
 }
 
 /*
- * Check if we can work with this version.
- * Add more interesting checks if needed
+ * Check if we can work with this version (see version-check.h)
  */
 bool client_version_ok(u16b version)
 {
-	u16b major, minor, patch, extra;
-	major = (version & 0xF000) >> 12;
-	minor = (version & 0xF00) >> 8;
-	patch = (version & 0xF0) >> 4;
-	extra = (version & 0xF);
-
-	/* make alpha/beta/devel/stable versions always incompatible
-	 * with each other */
-	if (extra != SERVER_VERSION_EXTRA) return FALSE;
-
-	/* require minimal version */
-	if (!client_version_atleast(version, 1, 5, 0)) return FALSE;
-
-	return TRUE;
-/*
-	if (version == SERVER_VERSION)
-		return TRUE;
-	else
-		return FALSE;
-*/
+	return version_compatible(version, SERVER_VERSION_EXTRA);
 }
 
 /*

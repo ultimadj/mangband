@@ -1520,6 +1520,15 @@ bool c_get_dir(char *dp, cptr prompt, bool allow_target, bool allow_friend)
 	cptr	p;
 
 	char buf[80];
+
+	/* Controller hot list: aim without asking (the caller turns this into
+	 * "closest monster, else the target") */
+	if (pad_auto_aim && allow_target)
+	{
+		*dp = 5;
+		return (TRUE);
+	}
+
 	buf[0] = '\0';
 	my_strcpy(buf, prompt, 80);
 	
