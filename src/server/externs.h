@@ -178,6 +178,8 @@ extern s32b cfg_retire_timer;
 extern bool cfg_random_artifacts;
 extern s16b cfg_preserve_artifacts;
 extern bool cfg_ironman;
+extern s32b cfg_mule_travel_base, cfg_mule_travel_level, cfg_mule_town_time, cfg_mule_time_scale;
+extern s32b cfg_mule_ambush, cfg_mule_ambush_max, cfg_mule_death, cfg_mule_price;
 extern bool cfg_more_towns;
 extern bool cfg_town_wall;
 extern s32b cfg_unique_respawn_time;
@@ -996,7 +998,28 @@ extern bool curse_armor(player_type *p_ptr);
 extern bool curse_weapon(player_type *p_ptr);
 
 
+/* mule.c */
+extern void do_cmd_mule_give(player_type *p_ptr, int item, int amt);
+extern void do_cmd_mule_give_identify(player_type *p_ptr, int item, int amt);
+extern void do_cmd_mule_take(player_type *p_ptr);
+extern void do_cmd_mule_send(player_type *p_ptr);
+extern void do_cmd_mule_status(player_type *p_ptr);
+extern void do_cmd_mule_pouch_give(player_type *p_ptr, int amt);
+extern void do_cmd_mule_pouch_take(player_type *p_ptr, int amt);
+extern void do_cmd_mule_floor(player_type *p_ptr, int value);
+extern void do_cmd_mule_want(player_type *p_ptr, int price, char *name);
+extern void do_cmd_mule_unwant(player_type *p_ptr, int which);
+extern void do_cmd_mule_autoloot(player_type *p_ptr);
+extern bool mule_autoloot(player_type *p_ptr, object_type *o_ptr);
+extern void mule_second(player_type *p_ptr);
+
 /* store.c */
+extern s32b store_mule_offer(player_type *p_ptr, int st, object_type *o_ptr);
+extern void store_mule_sold(player_type *p_ptr, int st, object_type *o_ptr);
+extern s32b store_identify_fee(player_type *p_ptr);
+extern int store_bm_count(void);
+extern bool store_bm_peek(player_type *p_ptr, int i, object_type *o_ptr, s32b *price);
+extern void store_bm_take(int i, int amt, object_type *o_ptr);
 extern bool get_store_item(player_type *p_ptr, int item, object_type *i_ptr);
 extern int get_player_store_name(int num, char *name);
 extern void store_purchase(player_type *p_ptr, int item, int amt, cptr checksum);

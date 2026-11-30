@@ -371,7 +371,24 @@
 
 /*** Custom commands ***/
 #define MAX_SCHEMES	30
-#define MAX_CUSTOM_COMMANDS	63
+#define MAX_CUSTOM_COMMANDS	80	/* Was 63; old clients ignore the extra ones */
+
+/*** Pack mule (server: mule.c) ***/
+#define MULE_PACK   	23	/* Slots in its pack */
+#define MULE_WANTS  	8	/* Shopping list entries */
+#define MULE_LEDGER 	24	/* Lines kept from the last trip */
+
+/* Where the mule is */
+#define MULE_WITH_YOU	0
+#define MULE_TO_TOWN	1
+#define MULE_IN_TOWN	2
+#define MULE_COMING_BACK	3
+#define MULE_LOST   	4	/* Killed: buy a new one in town */
+
+/* What to do with each item it carries */
+#define MULE_SELL   	0	/* Sell to the best-paying store */
+#define MULE_IDENTIFY	1	/* Pay to identify it, then sell */
+#define MULE_KEEP   	2	/* Bring it back to you (bought, too good, ...) */
 
 #define COMMAND_TEST_ALIVE	0x00000001	/* Test if player is alive */
 #define COMMAND_TEST_DEAD	0x00000002	/* Test if player is dead */

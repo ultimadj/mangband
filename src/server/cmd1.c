@@ -724,7 +724,15 @@ void carry(player_type *p_ptr, int pickup, int confirm)
 
 		/* Refresh floor */
 		floor_item_notify(p_ptr, c_ptr->o_idx, FALSE);
-		
+
+		/* Pack mule auto-loot: it takes what it wants */
+		if (!p_ptr->ghost && mule_autoloot(p_ptr, o_ptr))
+		{
+			delete_object(Depth, p_ptr->py, p_ptr->px);
+			floor_item_notify(p_ptr, 0, FALSE);
+			return;
+		}
+
 		/* Describe the object */
 		if (!pickup)
 		{

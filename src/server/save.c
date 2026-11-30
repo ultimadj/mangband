@@ -813,6 +813,49 @@ void wr_cave_memory(player_type *p_ptr)
 }
 
 
+/*
+ * The pack mule (see mule.c): where it is, its pack, pouch, settings,
+ * shopping list and the last trip's ledger. Counts come first so the
+ * loader knows how many entries follow.
+ */
+static void wr_mule(player_type *p_ptr)
+{
+	int i, n;
+
+	start_section("mule");
+	write_int("state", p_ptr->mule_state);
+	write_int("timer", p_ptr->mule_timer);
+	write_int("depth", p_ptr->mule_depth);
+	write_int("pouch", p_ptr->mule_pouch);
+	write_int("earned", p_ptr->mule_earned);
+	write_int("floor", p_ptr->mule_floor);
+	write_int("autoloot", p_ptr->mule_autoloot ? 1 : 0);
+
+	for (i = n = 0; i < MULE_PACK; i++) if (p_ptr->mule_inven[i].k_idx) n++;
+	write_int("items", n);
+	for (i = 0; i < MULE_PACK; i++)
+	{
+		if (!p_ptr->mule_inven[i].k_idx) continue;
+		write_int("slot", i);
+		write_int("order", p_ptr->mule_order[i]);
+		wr_item(&p_ptr->mule_inven[i]);
+	}
+
+	for (i = n = 0; i < MULE_WANTS; i++) if (p_ptr->mule_wants[i].name[0]) n++;
+	write_int("wants", n);
+	for (i = 0; i < MULE_WANTS; i++)
+	{
+		if (!p_ptr->mule_wants[i].name[0]) continue;
+		write_str("want", p_ptr->mule_wants[i].name);
+		write_int("max_price", p_ptr->mule_wants[i].max_price);
+		write_int("qty", p_ptr->mule_wants[i].qty);
+	}
+
+	write_int("ledger", p_ptr->mule_ledger_n);
+	for (i = 0; i < p_ptr->mule_ledger_n; i++) write_str("line", p_ptr->mule_ledger[i]);
+	end_section("mule");
+}
+
 
 /*
  * Actually write a save-file
@@ -991,6 +1034,9 @@ static bool wr_savefile_new(player_type *p_ptr)
 		write_int("a_info",tmp16u);
 	}
 	end_section("found_artifacts");
+
+	/* The pack mule */
+	wr_mule(p_ptr);
 
 	end_section("mangband_player_save");
 

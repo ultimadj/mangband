@@ -190,6 +190,16 @@ bool cfg_random_artifacts = 0; /* No randarts by default */
 s16b cfg_preserve_artifacts = 3;
 s32b cfg_retire_timer = -1;
 bool cfg_ironman = 0;
+
+/* Pack mule (mule.c) */
+s32b cfg_mule_travel_base = 30;	/* Seconds each way, plus ... */
+s32b cfg_mule_travel_level = 3;	/* ... this per dungeon level */
+s32b cfg_mule_town_time = 60;	/* Seconds in town */
+s32b cfg_mule_time_scale = 100;	/* Percent of all the above */
+s32b cfg_mule_ambush = 1;	/* Ambush chance, percent per 250 ft */
+s32b cfg_mule_ambush_max = 20;	/* ... at most this */
+s32b cfg_mule_death = 15;	/* Percent of ambushes that kill it */
+s32b cfg_mule_price = 500;	/* Gold for a new mule */
 bool cfg_more_towns = 0;
 bool cfg_town_wall = 0;
 s32b cfg_unique_respawn_time = 300;

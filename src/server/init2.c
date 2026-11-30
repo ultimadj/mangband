@@ -2120,6 +2120,15 @@ void set_server_option(const char * option, char * value)
 	{
 		cfg_secret_dungeon_master = str_to_boolean(value);
 	}
+	/* Pack mule */
+	else if (!strcmp(option,"MULE_TRAVEL_BASE")) cfg_mule_travel_base = atoi(value);
+	else if (!strcmp(option,"MULE_TRAVEL_PER_LEVEL")) cfg_mule_travel_level = atoi(value);
+	else if (!strcmp(option,"MULE_TOWN_TIME")) cfg_mule_town_time = atoi(value);
+	else if (!strcmp(option,"MULE_TIME_SCALE")) cfg_mule_time_scale = atoi(value);
+	else if (!strcmp(option,"MULE_AMBUSH")) cfg_mule_ambush = atoi(value);
+	else if (!strcmp(option,"MULE_AMBUSH_MAX")) cfg_mule_ambush_max = atoi(value);
+	else if (!strcmp(option,"MULE_DEATH")) cfg_mule_death = atoi(value);
+	else if (!strcmp(option,"MULE_PRICE")) cfg_mule_price = atoi(value);
 	else if (!strcmp(option,"FPS"))
 	{
 		cfg_fps = atoi(value);

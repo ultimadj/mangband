@@ -2480,3 +2480,108 @@ void store_init(int which)
 		invwipe(&st_ptr->stock[k]);
 	}
 }
+
+
+/*** Pack mule (see mule.c) ***/
+
+/* The stores the mule can sell to: the six shops and the black market */
+#define MULE_STORES 7
+#define STORE_ALCHEMIST 4
+#define STORE_BM 6
+
+/*
+ * What store 'st' would pay you for the whole of o_ptr, the way it prices
+ * a sale in person (your race and charisma, its owner's limit), or -1 if
+ * it won't buy it or has no room.
+ */
+s32b store_mule_offer(player_type *p_ptr, int st, object_type *o_ptr)
+{
+	owner_type *ot_ptr;
+	int old = p_ptr->store_num;
+	s32b price = -1;
+
+	if (st < 0 || st >= MULE_STORES) return -1;
+	ot_ptr = &b_info[(st * z_info->b_max) + store[st].owner];
+
+	p_ptr->store_num = st;
+	if (store_will_buy(p_ptr, o_ptr) && store_check_num(st, o_ptr))
+	{
+		price = price_item(p_ptr, o_ptr, ot_ptr->min_inflate, TRUE);
+		if (price > (s32b)ot_ptr->max_cost) price = (s32b)ot_ptr->max_cost;
+		price = (price > 0) ? price * o_ptr->number : -1;
+	}
+	p_ptr->store_num = old;
+	return price;
+}
+
+/* Store 'st' takes what the mule sold it (as when you sell in person) */
+void store_mule_sold(player_type *p_ptr, int st, object_type *o_ptr)
+{
+	object_type sold = *o_ptr;
+
+	/* Ironmen don't stock the shops (see store_confirm) */
+	if (cfg_ironman || st < 0 || st >= MULE_STORES) return;
+
+	sold.note = 0;
+	if (store_carry(st, &sold) >= 0) refresh_store(st, 0, TRUE, TRUE, FALSE, "");
+}
+
+/* What the Alchemist would charge you for a Scroll of Identify */
+s32b store_identify_fee(player_type *p_ptr)
+{
+	owner_type *ot_ptr = &b_info[(STORE_ALCHEMIST * z_info->b_max) + store[STORE_ALCHEMIST].owner];
+	object_type scroll;
+	int old = p_ptr->store_num;
+	s32b price;
+
+	object_prep(&scroll, lookup_kind(TV_SCROLL, SV_SCROLL_IDENTIFY));
+	object_known(&scroll);
+	p_ptr->store_num = STORE_ALCHEMIST;
+	price = price_item(p_ptr, &scroll, ot_ptr->min_inflate, FALSE);
+	p_ptr->store_num = old;
+	return price;
+}
+
+/* How many kinds of thing the black market has */
+int store_bm_count(void)
+{
+	return store[STORE_BM].stock_num;
+}
+
+/* A copy of black market item 'i', and what you'd pay for one */
+bool store_bm_peek(player_type *p_ptr, int i, object_type *o_ptr, s32b *price)
+{
+	store_type *st_ptr = &store[STORE_BM];
+	owner_type *ot_ptr = &b_info[(STORE_BM * z_info->b_max) + st_ptr->owner];
+	int old = p_ptr->store_num;
+
+	if (i < 0 || i >= st_ptr->stock_num) return FALSE;
+	*o_ptr = st_ptr->stock[i];
+	object_known(o_ptr);
+	p_ptr->store_num = STORE_BM;
+	*price = price_item(p_ptr, o_ptr, ot_ptr->min_inflate, FALSE);
+	p_ptr->store_num = old;
+	return TRUE;
+}
+
+/* Take 'amt' of black market item 'i' (bought) into o_ptr */
+void store_bm_take(int i, int amt, object_type *o_ptr)
+{
+	store_type *st_ptr = &store[STORE_BM];
+	object_type *s_ptr = &st_ptr->stock[i];
+
+	*o_ptr = *s_ptr;
+	object_known(o_ptr);
+	o_ptr->number = amt;
+
+	/* Wands and staffs: share out the charges */
+	if ((s_ptr->tval == TV_WAND || s_ptr->tval == TV_STAFF) && amt < s_ptr->number)
+	{
+		o_ptr->pval = s_ptr->pval * amt / s_ptr->number;
+		store_handle_charges(STORE_BM, i, o_ptr->pval);
+	}
+
+	store_item_increase(STORE_BM, i, -amt);
+	store_item_optimize(STORE_BM, i);
+	refresh_store(STORE_BM, i, TRUE, TRUE, FALSE, "");
+}

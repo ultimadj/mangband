@@ -697,6 +697,9 @@ int second_tick(int data1, data data2) {
 		{
 			/* Also, track AFK status */
 			p_list[i]->afk_seconds++;
+
+			/* Pack mule trips run while you play */
+			mule_second(p_list[i]);
 		}
 	}
 

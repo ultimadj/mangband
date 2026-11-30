@@ -1194,6 +1194,15 @@ struct player_other
  */
 
 
+/* One entry of the pack mule's black market shopping list */
+typedef struct mule_want mule_want;
+struct mule_want
+{
+	char name[40];  	/* Buy items whose name contains this ("" = unused) */
+	s32b max_price; 	/* Most gold to pay for one */
+	byte qty;       	/* How many more to buy */
+};
+
 struct player_type
 {
 	int conn;			/* Connection number */
@@ -1657,6 +1666,20 @@ struct player_type
 	u32b master_args[MASTER_MAX_HOOKS];	/* Arguments for the hooks */
 	u32b master_parm;		/* Page settings (DM menu) or brush flags */
 	byte master_flag;		/* Currently selected brush (in DM menu) */
+
+	/* Pack mule (server: see mule.c) */
+	object_type mule_inven[MULE_PACK];	/* What it carries */
+	byte mule_order[MULE_PACK];	/* MULE_SELL / MULE_IDENTIFY / MULE_KEEP, per slot */
+	byte mule_state;		/* MULE_WITH_YOU ... MULE_LOST */
+	s32b mule_timer;		/* Seconds left in this state (counts while you play) */
+	s16b mule_depth;		/* Depth it set off from */
+	s32b mule_pouch;		/* Your gold for identify fees and shopping */
+	s32b mule_earned;		/* Gold from this trip, paid when it's back */
+	s32b mule_floor;		/* Won't sell for less than this (0 = default) */
+	bool mule_autoloot;		/* Picks up wanted items you walk over */
+	mule_want mule_wants[MULE_WANTS];	/* Black market shopping list */
+	char mule_ledger[MULE_LEDGER][80];	/* What happened on the last trip */
+	byte mule_ledger_n;
 };
 
 

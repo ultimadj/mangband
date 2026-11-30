@@ -1846,6 +1846,70 @@ errr rd_savefile_new_scoop_aux(char *sfile, char *pass_word)
 }
 
 /*
+ * The pack mule (see wr_mule in save.c). Older saves have no "mule"
+ * section; their characters start with a mule at home, empty.
+ */
+static errr rd_mule(player_type *p_ptr)
+{
+	int tmp, n, i, slot;
+	char buf[1024];
+	object_type forge;
+
+	if (!start_section_read("mule")) return (-1);
+	if (!read_int("state", &tmp)) return (-1);
+	p_ptr->mule_state = (tmp >= MULE_WITH_YOU && tmp <= MULE_LOST) ? tmp : MULE_WITH_YOU;
+	if (!read_int("timer", &tmp)) return (-1);
+	p_ptr->mule_timer = tmp;
+	if (!read_int("depth", &tmp)) return (-1);
+	p_ptr->mule_depth = tmp;
+	if (!read_int("pouch", &tmp)) return (-1);
+	p_ptr->mule_pouch = tmp;
+	if (!read_int("earned", &tmp)) return (-1);
+	p_ptr->mule_earned = tmp;
+	if (!read_int("floor", &tmp)) return (-1);
+	p_ptr->mule_floor = tmp;
+	if (!read_int("autoloot", &tmp)) return (-1);
+	p_ptr->mule_autoloot = tmp ? TRUE : FALSE;
+
+	if (!read_int("items", &n)) return (-1);
+	for (i = 0; i < n; i++)
+	{
+		if (!read_int("slot", &slot)) return (-1);
+		if (!read_int("order", &tmp)) return (-1);
+		if (!rd_item(&forge)) return (-1);
+		if (slot < 0 || slot >= MULE_PACK || !forge.k_idx) continue;
+		p_ptr->mule_inven[slot] = forge;
+		p_ptr->mule_order[slot] = (tmp >= MULE_SELL && tmp <= MULE_KEEP) ? tmp : MULE_KEEP;
+	}
+
+	if (!read_int("wants", &n)) return (-1);
+	for (i = 0; i < n; i++)
+	{
+		int price, qty;
+		if (!read_str("want", buf)) return (-1);
+		if (!read_int("max_price", &price)) return (-1);
+		if (!read_int("qty", &qty)) return (-1);
+		if (i >= MULE_WANTS) continue;
+		my_strcpy(p_ptr->mule_wants[i].name, buf, sizeof(p_ptr->mule_wants[i].name));
+		p_ptr->mule_wants[i].max_price = price;
+		p_ptr->mule_wants[i].qty = qty;
+	}
+
+	if (!read_int("ledger", &n)) return (-1);
+	p_ptr->mule_ledger_n = 0;
+	for (i = 0; i < n; i++)
+	{
+		if (!read_str("line", buf)) return (-1);
+		if (i >= MULE_LEDGER) continue;
+		my_strcpy(p_ptr->mule_ledger[i], buf, sizeof(p_ptr->mule_ledger[i]));
+		p_ptr->mule_ledger_n = i + 1;
+	}
+
+	if (!end_section_read("mule")) return (-1);
+	return (0);
+}
+
+/*
  * Actually read the savefile
  *
  */
@@ -2163,6 +2227,12 @@ static errr rd_savefile_new_aux(player_type *p_ptr)
 			p_ptr->a_info[i] = tmp16u;
 		}
 		__try( end_section_read("found_artifacts") );
+	}
+
+	/* The pack mule (newer saves) */
+	if (section_exists("mule"))
+	{
+		if (rd_mule(p_ptr)) return (-1);
 	}
 
 	/* Hack -- no ghosts */

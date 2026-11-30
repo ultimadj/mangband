@@ -357,6 +357,59 @@ const custom_command_type custom_commands[MAX_CUSTOM_COMMANDS] =
 		0, "Which item do you want to examine? ", "Examine store item"
 	},
 
+	/*** Pack mule (mule.c) ***/
+	{ /* Give an item to the mule to sell */
+		'O', PKT_UNDEFINED, SCHEME_ITEM_VALUE, 0, (cccb)do_cmd_mule_give,
+		(COMMAND_ITEM_INVEN | COMMAND_ITEM_AMMOUNT),
+		0, "Give the mule what (to sell)? \nHow many? ", "Give to mule: sell"
+	},
+	{ /* Give an item to the mule to identify, then sell */
+		'Y', PKT_UNDEFINED, SCHEME_ITEM_VALUE, 0, (cccb)do_cmd_mule_give_identify,
+		(COMMAND_ITEM_INVEN | COMMAND_ITEM_AMMOUNT),
+		0, "Give the mule what (to identify, then sell)? \nHow many? ", "Give to mule: identify, then sell"
+	},
+	{ /* Take everything back from the mule */
+		'H', PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_take,
+		0, 0, "", "Mule: take everything back"
+	},
+	{ /* Send the mule to town (or buy a new one there) */
+		'K', PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_send,
+		0, 0, "", "Mule: send to town"
+	},
+	{ /* Where it is, what it carries, the last trip */
+		'W', PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_status,
+		0, 0, "", "Mule: status"
+	},
+	{ /* Gold for its pouch (identify fees, shopping) */
+		'V', PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_pouch_give,
+		(COMMAND_NEED_VALUE),
+		0, "Gold to put in the mule's pouch? ", "Mule: give gold"
+	},
+	{ /* Gold back from its pouch */
+		'N', PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_pouch_take,
+		(COMMAND_NEED_VALUE),
+		0, "Gold to take from the mule's pouch? ", "Mule: take gold"
+	},
+	{ /* Floor price */
+		'X', PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_floor,
+		(COMMAND_NEED_VALUE),
+		0, "Never sell a lot for less than (gold)? ", "Mule: floor price"
+	},
+	{ /* Shopping list: add */
+		'x', PKT_UNDEFINED, SCHEME_VALUE_STRING, 0, (cccb)do_cmd_mule_want,
+		(COMMAND_NEED_VALUE | COMMAND_NEED_STRING),
+		0, "Most gold to pay for one? \nBlack market item name contains: ", "Mule: add to shopping list"
+	},
+	{ /* Shopping list: remove */
+		'y', PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_unwant,
+		(COMMAND_NEED_VALUE),
+		0, "Remove shopping list entry (1-8, or 99 for all)? ", "Mule: remove from shopping list"
+	},
+	{ /* Auto-loot on/off */
+		'`', PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_autoloot,
+		0, 0, "", "Mule: auto-loot on/off"
+	},
+
 #ifdef DEBUG
 	{ /* Temporary debug command */
 		'Z', PKT_UNDEFINED, SCHEME_STRING, 0, (cccb)file_character_server,

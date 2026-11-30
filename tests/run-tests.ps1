@@ -25,6 +25,7 @@ $common = "$root\src\common"
 $suites = [ordered]@{
     'test_version' = @("$tests\unit\test_version.c")
     'test_packet'  = @("$tests\unit\test_packet.c", "$root\src\server\tables.c", "$common\md5.c", "$common\z-util.c", "$common\z-form.c", "$common\z-virt.c")
+    'test_mule'    = @("$tests\unit\test_mule.c", "$common\z-util.c", "$common\z-form.c", "$common\z-virt.c")
     'test_pad'     = @("$tests\unit\test_pad.c", "$common\z-form.c", "$common\z-util.c", "$common\z-virt.c")
 }
 

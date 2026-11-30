@@ -97,10 +97,31 @@ function Enter-MangGame($conn) {
     Receive-Mang $conn 2000
 }
 
+# A character that already exists (loaded from its save): straight in
+function Resume-MangGame($conn) {
+    Send-Mang $conn ([byte[]]@($PKT_RESIZE, 0) + (U16 24) + [byte[]]@(80))
+    Send-Mang $conn ([byte[]]@($PKT_PLAY, $PLAY_ENTER))
+    Receive-Mang $conn 1000
+    Send-Mang $conn ([byte[]]@($PKT_PLAY, $PLAY_PLAY))
+    Receive-Mang $conn 2000
+}
+
+# Send a command (PKT_COMMAND, its id, its fields) and return what comes
+# back in the next $ms milliseconds, as text
+function Invoke-MangCommand($conn, [int]$id, [byte[]]$fields, [int]$ms = 2500) {
+    $conn.Got.Clear()
+    $b = [byte[]]@($PKT_COMMAND, $id)
+    if ($fields) { $b += $fields }
+    Send-Mang $conn $b
+    Receive-Mang $conn $ms
+    Text-Mang $conn
+}
+
 # Command ids by key and scheme, from the server's own table
 # (tests\build\test_packet.exe --ids prints "id key scheme")
 function Get-MangCommandIds([string]$exe) {
-    $ids = @{}
+    # Case matters: 'H' and 'h' are different commands
+    $ids = New-Object System.Collections.Hashtable ([StringComparer]::Ordinal)
     foreach ($line in (& $exe --ids)) {
         $f = $line -split ' '
         $key = "$([char][int]$f[1])/$($f[2])"

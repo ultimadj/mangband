@@ -23,6 +23,8 @@ $cfg = Join-Path $work 'smoke.cfg'
 (Get-Content (Join-Path $root 'mangband.cfg')) `
     -replace '^REPORT_TO_METASERVER\s*=.*', 'REPORT_TO_METASERVER = true' `
     -replace '^TCP_PORT\s*=.*', "TCP_PORT = $port" | Set-Content -Encoding ascii $cfg
+# Pack mule trips take no time here
+Add-Content -Encoding ascii $cfg "`nMULE_TIME_SCALE = 0"
 
 # Its own, empty save and bones folders: a fresh world, and test characters
 # never touch real saves
@@ -32,11 +34,25 @@ foreach ($d in 'smoke-save', 'smoke-bone') {
     New-Item -ItemType Directory -Force $dir | Out-Null
 }
 
+# Start the server (output to <name>.log/.err) and wait for it to be up
+function Start-SmokeServer([string]$name) {
+    $out = Join-Path $work "$name.log"
+    $er = Join-Path $work "$name.err"
+    $proc = Start-Process -FilePath $exe -WorkingDirectory $root `
+        -ArgumentList "-ctests/build/smoke.cfg", "-stests/build/smoke-save/", "-btests/build/smoke-bone/" `
+        -RedirectStandardOutput $out -RedirectStandardError $er -PassThru -WindowStyle Hidden
+    for ($i = 0; $i -lt 60; $i++) {
+        Start-Sleep -Milliseconds 500
+        $t = ((Get-Content $out -Raw -ErrorAction SilentlyContinue) + (Get-Content $er -Raw -ErrorAction SilentlyContinue))
+        if ($t -match 'Server is running version' -or $proc.HasExited) { break }
+    }
+    $proc
+}
+
 $log = Join-Path $work 'smoke.log'
 $err = Join-Path $work 'smoke.err'
-$p = Start-Process -FilePath $exe -WorkingDirectory $root `
-    -ArgumentList "-ctests/build/smoke.cfg", "-stests/build/smoke-save/", "-btests/build/smoke-bone/" `
-    -RedirectStandardOutput $log -RedirectStandardError $err -PassThru -WindowStyle Hidden
+$p2 = $null
+$p = Start-SmokeServer 'smoke'
 
 $fails = 0
 function Check($ok, $what) {
@@ -45,13 +61,6 @@ function Check($ok, $what) {
 }
 
 try {
-    # Wait for start-up (up to 30 seconds)
-    $text = ''
-    for ($i = 0; $i -lt 60; $i++) {
-        Start-Sleep -Milliseconds 500
-        $text = ((Get-Content $log -Raw -ErrorAction SilentlyContinue) + (Get-Content $err -Raw -ErrorAction SilentlyContinue))
-        if ($text -match 'Server is running version' -or $p.HasExited) { break }
-    }
     Start-Sleep -Seconds 5   # Long enough for a metaserver report (every 4s)
 
     $text = ((Get-Content $log -Raw -ErrorAction SilentlyContinue) + (Get-Content $err -Raw -ErrorAction SilentlyContinue))
@@ -204,9 +213,85 @@ try {
         Start-Sleep -Milliseconds 500
         Check (-not $p.HasExited) 'the server survives all of it'
     }
+
+    # --- Pack mule (BUGS.md #34); trips take no time (MULE_TIME_SCALE = 0) ---
+    if (Test-Path $idsExe) {
+        $ids = Get-MangCommandIds $idsExe
+        $results = @{}
+        try {
+            $m = Connect-Mang $port
+            Send-MangLogin $m 0x2100 'Smokemule' 'smoke'
+            Receive-Mang $m 1500
+            Enter-MangGame $m
+
+            $t = Invoke-MangCommand $m $ids['W/0'] $null
+            $results.start = ($t -match 'Your mule is with you')
+
+            # Under the floor price: it comes back to you
+            $null = Invoke-MangCommand $m $ids['X/4'] (U32 99999)
+            $t = Invoke-MangCommand $m $ids['O/9'] ([byte[]]@(0) + (U32 1))
+            $results.give = ($t -match 'You give your mule')
+            $t = Invoke-MangCommand $m $ids['K/0'] $null 4000
+            $results.floor = ($t -match 'Your mule is back with 0 gold and 1 item for you')
+
+            # Floor 1: it sells, and you get the gold on its return
+            $null = Invoke-MangCommand $m $ids['X/4'] (U32 1)
+            $null = Invoke-MangCommand $m $ids['O/9'] ([byte[]]@(0) + (U32 1))
+            $t = Invoke-MangCommand $m $ids['K/0'] $null 4000
+            $results.sold = ($t -match 'Your mule is back with [1-9][0-9]* gold')
+            $t = Invoke-MangCommand $m $ids['W/0'] $null
+            $results.ledger = ($t -match 'Sold .+ to the .+ for [0-9]+ gold')
+
+            # Settings that should survive a restart
+            $t = Invoke-MangCommand $m $ids['`/0'] $null
+            $results.loot = ($t -match 'Auto-loot on')
+            $t = Invoke-MangCommand $m $ids['V/4'] (U32 5)
+            $results.pouch = ($t -match 'You put 5 gold in your mule')
+            $t = Invoke-MangCommand $m $ids['x/17'] ((U32 1000) + [byte[]]@(5) + [System.Text.Encoding]::ASCII.GetBytes('Speed'))
+            $results.want = ($t -match 'Shopping list 1: "Speed", up to 1000 gold')
+            $t = Invoke-MangCommand $m $ids['K/0'] $null
+            $null = Invoke-MangCommand $m $ids['y/4'] (U32 99)
+            Close-Mang $m
+        } catch { }
+        Check $results.start 'every character starts with a mule, with them'
+        Check $results.give 'items can be given to the mule'
+        Check $results.floor 'an item no store will pay the floor price for comes back'
+        Check $results.sold 'the mule sells in town and pays out on its return'
+        Check $results.ledger 'mule status shows the trip (what sold, where, for how much)'
+        Check $results.loot 'auto-loot can be turned on'
+        Check $results.pouch 'gold can go in the pouch'
+        Check $results.want 'the shopping list takes entries'
+
+        # The mule is saved with the character (about 15 s after leaving)
+        $saved = $false
+        for ($i = 0; $i -lt 40 -and -not $saved; $i++) {
+            Start-Sleep -Milliseconds 1000
+            $saved = [bool](Get-ChildItem (Join-Path $work 'smoke-save') -File -ErrorAction SilentlyContinue |
+                Where-Object { (Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue) -match '<mule>[\s\S]*floor = 1' })
+        }
+        Check $saved 'the mule is written to the save file'
+
+        # ...and read back after a restart
+        if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+        Start-Sleep -Milliseconds 500
+        $p2 = Start-SmokeServer 'smoke2'
+        $back = $false
+        try {
+            $m = Connect-Mang $port
+            Send-MangLogin $m 0x2100 'Smokemule' 'smoke'
+            Receive-Mang $m 1500
+            Resume-MangGame $m
+            $t = Invoke-MangCommand $m $ids['W/0'] $null
+            $back = ($t -match 'Pouch: 5 gold\. Floor price: 1 gold\. Auto-loot: on')
+            Close-Mang $m
+        } catch { }
+        Check $back 'after a restart the mule comes back from the save (pouch, floor, auto-loot)'
+        Check (-not $p2.HasExited) 'the server loads a mule from a save file without trouble'
+    }
 }
 finally {
     if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+    if ($p2 -and -not $p2.HasExited) { Stop-Process -Id $p2.Id -Force }
 }
 
 if ($fails) { Write-Host "server-smoke: $fails check(s) FAILED"; exit 1 }
