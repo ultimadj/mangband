@@ -24,16 +24,23 @@ $common = "$root\src\common"
 
 $suites = [ordered]@{
     'test_version' = @("$tests\unit\test_version.c")
+    'test_packet'  = @("$tests\unit\test_packet.c", "$root\src\server\tables.c")
     'test_pad'     = @("$tests\unit\test_pad.c", "$common\z-form.c", "$common\z-util.c", "$common\z-virt.c")
+}
+
+# Extra linker options. test_packet uses the server's command table, which
+# points at command functions the test never calls or builds.
+$linkopts = @{
+    'test_packet' = '/link /FORCE:UNRESOLVED'
 }
 
 $failed = @()
 foreach ($name in $suites.Keys) {
     $exe = Join-Path $out "$name.exe"
     $src = ($suites[$name] | ForEach-Object { "`"$_`"" }) -join ' '
-    $cmd = "`"$vcvars`" >nul 2>nul && cl /nologo /W3 /wd4244 /wd4018 /wd4101 /wd4005 $defines /Fo`"$out\\`" /Fe`"$exe`" $src ws2_32.lib"
+    $cmd = "`"$vcvars`" >nul 2>nul && cl /nologo /W3 /wd4244 /wd4018 /wd4101 /wd4005 $defines /Fo`"$out\\`" /Fe`"$exe`" $src ws2_32.lib $($linkopts[$name])"
     Write-Host "== $name"
-    cmd /c $cmd | Where-Object { $_ -notmatch '^\S+\.c$' } | ForEach-Object { Write-Host "   $_" }
+    cmd /c $cmd | Where-Object { $_ -notmatch '^\S+\.c$' -and $_ -notmatch 'LNK4006|LNK4088|unresolved external symbol' } | ForEach-Object { Write-Host "   $_" }
     if ($LASTEXITCODE -ne 0) { Write-Host "   (did not compile)"; $failed += $name; continue }
     & $exe
     if ($LASTEXITCODE -ne 0) { $failed += $name }

@@ -24,6 +24,7 @@ first. Build output goes to `tests\build\`.
 |---|---|---|
 | version | `unit/test_version.c` | Version 2.1 (shown as 2.1.<build>). The server's client-version check compares versions in order (2.1.0 is newer than 1.5.3), and which clients it accepts. |
 | controller | `unit/test_pad.c` | Hot lists: tap and hold timing, hold + X, which button opens which list, LB + D-pad quick-slots, turning lists off, list buttons, what counts as most recent (attack vs utility, items by command), list order (the most recent entry can appear twice), pinning (at most 6), saving per character, finding books and items after they move, greyed-out entries, casting with auto-aim, the food and potion browsers. Also the earlier controller fixes in `BUGS.md`: the item menu (#1, #2, #4, #8), Identify (#5), Y for the maximum quantity (#6), and pointing into lists with the right stick (#7, #9). |
+| packet | `unit/test_packet.c` | The server only accepts command ids of real commands from clients, checked against its real command table (BUGS.md #17). |
 | server-smoke | `smoke/server-smoke.ps1` | The server starts with the 2.1.0 data files, reports version 2.1.0, ignores `REPORT_TO_METASERVER = true`, never reports to the metaserver, and opens no UDP socket. It runs on port 18396 from a copy of the config and is killed without saving. |
 
 ## How the unit tests work

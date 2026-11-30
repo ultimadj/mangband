@@ -13,6 +13,7 @@
  */
 #include "mangband.h"
 #include "net-server.h"
+#include "packet-check.h"
 
 static int		(*pcommands[256])(player_type *p_ptr);
 static byte		command_pkt[256];
@@ -1088,7 +1089,16 @@ int recv_command(connection_type *ct, player_type *p_ptr)
 		{
 			/* and the actual 'scheme' should be picked from a pcommand buffer */
 			byte cmd = ct->rbuf.buf[ct->rbuf.pos-1];
-			/* "cmd" is the 'id' we just copied above */
+
+			/* "cmd" is the 'id' we just copied above. It comes from the
+			 * client, so check it before using it as an index: a bad id
+			 * read past the table and could crash the server. Drop the
+			 * connection (failing would retry the same packet forever). */
+			if (!custom_command_id_ok(cmd))
+			{
+				p_ptr->cbuf.len = start_len;
+				client_abort(ct, format("Bad command id %d.", (int)cmd));
+			}
 			next_scheme = custom_command_schemes[custom_commands[cmd].scheme];
 		}
 	}
