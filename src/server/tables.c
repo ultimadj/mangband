@@ -2909,5 +2909,7 @@ const cptr custom_command_schemes[SCHEME_LAST+1] =
 	CCS_ITEM_VALUE_CHAR,
 	CCS_ITEM_SMALL_STRING,
 	CCS_ITEM_SMALL_CHAR,
+
+	CCS_PPTR_CHAR,	/* Help, map and other screens used to read past the end */
 };
 

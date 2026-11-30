@@ -195,7 +195,7 @@
 
 #define SCHEME_PPTR_CHAR         29 /* TODO: deprecate this scheme! */
 
-#define SCHEME_LAST 	SCHEME_ITEM_SMALL_CHAR
+#define SCHEME_LAST 	SCHEME_PPTR_CHAR	/* custom_command_schemes[] has an entry for each */
 
 /*
  * Actual "Custom Command Schemes" (CCS)

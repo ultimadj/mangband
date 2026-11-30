@@ -24,8 +24,8 @@ first. Build output goes to `tests\build\`.
 |---|---|---|
 | version | `unit/test_version.c` | Version 2.1 (shown as 2.1.<build>). The server's client-version check compares versions in order (2.1.0 is newer than 1.5.3), and which clients it accepts. |
 | controller | `unit/test_pad.c` | Hot lists: tap and hold timing, hold + X, which button opens which list, LB + D-pad quick-slots, turning lists off, list buttons, what counts as most recent (attack vs utility, items by command), list order (the most recent entry can appear twice), pinning (at most 6), saving per character, finding books and items after they move, greyed-out entries, casting with auto-aim, the food and potion browsers. Also the earlier controller fixes in `BUGS.md`: the item menu (#1, #2, #4, #8), Identify (#5), Y for the maximum quantity (#6), and pointing into lists with the right stick (#7, #9). |
-| packet | `unit/test_packet.c` | The server only accepts command ids of real commands from clients, checked against its real command table (BUGS.md #17). |
-| server-smoke | `smoke/server-smoke.ps1` | The server starts with the 2.1.0 data files, reports version 2.1.0, ignores `REPORT_TO_METASERVER = true`, never reports to the metaserver, and opens no UDP socket. Over the real protocol (`smoke/mang-net.ps1`) it logs in a test client, sends a bad command id and checks that only that client is dropped and the server keeps running (without the #17 fix the server crashes here), then turns away a 1.4 client. It runs on port 18396 from a copy of the config and is killed without saving. |
+| packet | `unit/test_packet.c` | The server's checks on what clients send (`src/server/packet-check.h`), against its real command table: command ids (#17), every command's scheme has a format (#25), all fields must be read (#18), item numbers in the pack or store (#19), info request kinds (#20), passwords plain or hashed (#21), spell numbers in the book (#23). `test_packet.exe --ids` prints the command ids the smoke test uses. |
+| server-smoke | `smoke/server-smoke.ps1` | The server starts with the 2.1.0 data files, reports version 2.1.0, ignores `REPORT_TO_METASERVER = true`, never reports to the metaserver, and opens no UDP socket. Over the real protocol (`smoke/mang-net.ps1`) it then plays a malicious client: a bad command id (#17), an unknown info request (#20), taking over a logged-in character with the wrong password (#21), a WebSocket frame claiming 4 GB (#22), and, with a new character in the game, help (#25), a spell not in the book (#23), an 80-letter inscription (#18) and an item past the pack (#19). Each time only that client is dropped and the server keeps running. Without the fixes, 9 of these checks fail and the server crashes. It runs on port 18396 from a copy of the config with its own empty save folder, and is killed without saving. Run the unit tests first: it gets command ids from `test_packet.exe`. |
 
 ## How the unit tests work
 
@@ -46,6 +46,8 @@ These are tested by hand for now:
 
 - `BUGS.md` #3: the server keeps only one dig waiting (`recv_command` in
   `src/server/net-game.c`).
+- `BUGS.md` #24: the savefile path buffer (only reachable with an install
+  path over about 65 characters).
 - Drawing the hot list and the `+` marks in the spell list.
 - The client side of auto-aim: `c_get_dir` answering on its own, and
   `cmd_custom` turning the direction into "closest monster". The tests check

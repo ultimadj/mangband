@@ -1161,7 +1161,7 @@ int scoop_player(char *nick, char *pass)
 	byte	vvv[4];
 	cptr	what = "generic";
 
-	char tmp[MAX_CHARS];
+	char tmp[1024];	/* Becomes the savefile path: process_player_name_aux() writes up to 1024 */
 
 	my_strcpy(tmp, nick, MAX_CHARS);
 	if (process_player_name_aux( &tmp[0] , NULL, TRUE ) < 0)

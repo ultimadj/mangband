@@ -11,6 +11,7 @@
  */
 
 #include "mangband.h"
+#include "packet-check.h"
 
 
 
@@ -386,6 +387,12 @@ void do_cmd_study(player_type *p_ptr, int book, int spell)
 		}
 
 		/* Set the spell number */
+		/* The client chose it: it must be one of the book's spells */
+		if (!spell_choice_ok(spell, num, FALSE))
+		{
+			msg_print(p_ptr, "You cannot gain that spell!");
+			return;
+		}
 		j = spells[spell];
 
 		if (!spell_okay(p_ptr, j, FALSE))
@@ -581,7 +588,9 @@ void do_cmd_cast(player_type *p_ptr, int book, int spell)
 	}
 
 	/* Set the spell number */
-	j = spells[spell];
+	/* The client chose it: it must be one of the book's spells */
+	if (!spell_choice_ok(spell, num, TRUE)) return;
+	j = spells[(spell >= SPELL_PROJECTED) ? spell - SPELL_PROJECTED : spell];
 
 	/* Projected spells */
 	if (spell >= SPELL_PROJECTED)
@@ -813,7 +822,9 @@ void do_cmd_pray(player_type *p_ptr, int book, int spell)
 	}
 
 	/* Set the prayer number */
-	j = spells[spell];
+	/* The client chose it: it must be one of the book's spells */
+	if (!spell_choice_ok(spell, num, TRUE)) return;
+	j = spells[(spell >= SPELL_PROJECTED) ? spell - SPELL_PROJECTED : spell];
 
 	/* Projected prayers */
 	if (spell >= SPELL_PROJECTED)

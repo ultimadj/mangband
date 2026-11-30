@@ -70,3 +70,58 @@ function Text-Mang($conn) {
 function Close-Mang($conn) {
     try { $conn.Client.Close() } catch { }
 }
+
+$PKT_PLAY = 3
+$PKT_BASIC_INFO = 7
+$PKT_RESIZE = 16
+$PKT_CHAR_INFO = 26
+$PLAY_ROLL = 4
+$PLAY_ENTER = 5
+$PLAY_PLAY = 6
+
+# 32-bit number, most significant byte first
+function U32([long]$v) { [byte[]]@((($v -shr 24) -band 0xFF), (($v -shr 16) -band 0xFF), (($v -shr 8) -band 0xFF), ($v -band 0xFF)) }
+
+# After logging in with a new name: make a character (human mage) and
+# walk it into the game, as the real client does
+function Enter-MangGame($conn) {
+    $b = [byte[]]@($PKT_CHAR_INFO) + (U16 0) + (U16 1) + (U16 1)     # race, class, male
+    foreach ($s in 0..5) { $b += (U16 $s) }                           # stat order
+    Send-Mang $conn $b
+    Send-Mang $conn ([byte[]]@($PKT_PLAY, $PLAY_ROLL))
+    Receive-Mang $conn 1500
+    Send-Mang $conn ([byte[]]@($PKT_RESIZE, 0) + (U16 24) + [byte[]]@(80))   # 80x24 main screen
+    Send-Mang $conn ([byte[]]@($PKT_PLAY, $PLAY_ENTER))
+    Receive-Mang $conn 1000
+    Send-Mang $conn ([byte[]]@($PKT_PLAY, $PLAY_PLAY))
+    Receive-Mang $conn 2000
+}
+
+# Command ids by key and scheme, from the server's own table
+# (tests\build\test_packet.exe --ids prints "id key scheme")
+function Get-MangCommandIds([string]$exe) {
+    $ids = @{}
+    foreach ($line in (& $exe --ids)) {
+        $f = $line -split ' '
+        $key = "$([char][int]$f[1])/$($f[2])"
+        if (-not $ids.ContainsKey($key)) { $ids[$key] = [int]$f[0] }
+    }
+    $ids
+}
+
+# A WebSocket connection: "GE" (from "GET") is its connection type
+function Connect-MangWebSocket([int]$port) {
+    $c = New-Object System.Net.Sockets.TcpClient
+    $c.Connect('127.0.0.1', $port)
+    $c.NoDelay = $true
+    $s = $c.GetStream()
+    $s.ReadTimeout = 200
+    $conn = [pscustomobject]@{ Client = $c; Stream = $s; Got = (New-Object System.Collections.Generic.List[byte]); Closed = $false; HandshakeReply = 0 }
+    Send-Mang $conn ([System.Text.Encoding]::ASCII.GetBytes('GE'))
+    Start-Sleep -Milliseconds 300
+    $req = "T / HTTP/1.1`r`nHost: localhost`r`nUpgrade: websocket`r`nConnection: Upgrade`r`n" +
+           "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==`r`nSec-WebSocket-Version: 13`r`n`r`n"
+    Send-Mang $conn ([System.Text.Encoding]::ASCII.GetBytes($req))
+    Receive-Mang $conn 1500
+    $conn
+}

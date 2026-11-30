@@ -15,6 +15,7 @@
 #include "mangband.h"
 #include "net-server.h"
 #include "version-check.h"
+#include "packet-check.h"
 
 #define ONE_SECOND	1000000 /* 1 million "microseconds" */
 
@@ -886,6 +887,26 @@ int client_login(int data1, data data2) { /* return -1 on error */
 		client_abort(ct, "Incorrect password.");
 	}
 
+	/* A character that's already connected or playing belongs to whoever
+	 * logged in with it. Check the password against theirs: a character
+	 * that hasn't been saved yet has no savefile for scoop_player() to
+	 * check, so anyone could otherwise take it over. */
+	for (i = 0; i < players->num; i++)
+	{
+		connection_type *q_ct = players->list[i]->data1;
+		player_type *q_ptr = players->list[i]->data2;
+		if (q_ct != ct && !strcmp(q_ptr->name, nick_name) &&
+		    !password_matches(q_ptr->pass, pass_word))
+		{
+			client_abort(ct, "Incorrect password.");
+		}
+	}
+	if ((Ind = find_player_name(nick_name)) && !password_matches(Players[Ind]->pass, pass_word))
+	{
+		client_abort(ct, "Incorrect password.");
+	}
+	Ind = 0;
+
 	/* DROP */
 	/* See if a player with same nickname is already connected */
 	for (i = 0; i < players->num; i++)
@@ -1252,6 +1273,7 @@ int websocket_read(connection_type *ct)
 	char first_byte, second_byte, c;
 	bool FIN, MASK;
 	byte OPCODE;
+	u64b len64 = 0;	/* "%uv" always writes 64 bits */
 	size_t len, need_len, i;
 
 	/* At least 5 bytes must be present to start reading */
@@ -1260,10 +1282,15 @@ int websocket_read(connection_type *ct)
 	/* HACK -- If we're talking websocket, use send wrapper */
 	ct->send_cb = websocket_send;
 
-	/* Read frame header */
-	cq_scanf(&ct->rbuf, "%c%c", &first_byte, &second_byte);
+	/* Read frame header (the caller rewinds if we return 0) */
+	if (cq_scanf(&ct->rbuf, "%c%c", &first_byte, &second_byte) < 2) return 0;
 	ct->rbuf.pos -= 1; /* Hack -- "second_byte" and "len" overlap */
-	cq_scanf(&ct->rbuf, "%uv", &len);
+	if (cq_scanf(&ct->rbuf, "%uv", &len64) < 1) return 0;
+
+	/* The payload must fit in our temp. buffer (checked again below,
+	 * once "len" is known not to have been cut short) */
+	if (len64 > (u64b)cq_space(&ct->wsrbuf)) return -1;
+	len = (size_t)len64;
 
 	FIN = first_byte & 0x80;
 	MASK = second_byte & 0x80;

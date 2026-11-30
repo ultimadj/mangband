@@ -1286,6 +1286,12 @@ int recv_basic_request(connection_type *ct, player_type *p_ptr) {
 		return 0;
 	}
 
+	/* "mode" comes from the client and indexes infodata_sent[] */
+	if (!basic_info_mode_ok(mode))
+	{
+		client_abort(ct, format("Bad info request %d.", (int)mode));
+	}
+
 	id = p_ptr->infodata_sent[mode];
 
 	switch (mode)
@@ -2085,13 +2091,17 @@ static int recv_mouse_click(player_type *p_ptr)
 static int recv_custom_command(player_type *p_ptr)
 {
 	s32b value;
-	int n, player;
+	int n = 0, player;
 	char
 		dir,
 		item;
-	byte i, tmp;
-	char entry[60];
+	byte i, tmp = 0;
+	char entry[MAX_CHARS];	/* Strings ("%n") can be up to MAX_CHARS with the 0 */
 	u32b old_energy;
+
+	value = 0;
+	dir = item = 0;
+	entry[0] = '\0';
 
 	if (IS_PLAYING(p_ptr))
 	{
@@ -2163,7 +2173,7 @@ static int recv_custom_command(player_type *p_ptr)
 
 	/* Read the arguments from command buffer */
 #define S_START case SCHEME_EMPTY: n = (1
-#define S_READ(A) ); break; case SCHEME_ ## A: cq_scanf(&p_ptr->cbuf, (CCS_ ## A),
+#define S_READ(A) ); break; case SCHEME_ ## A: n = cq_scanf(&p_ptr->cbuf, (CCS_ ## A),
 #define S_SET(A) ); A; (tmp=0
 #define S_DONE ); break;
 	switch (custom_commands[i].scheme)
@@ -2213,6 +2223,25 @@ static int recv_custom_command(player_type *p_ptr)
 #undef S_READ
 #undef S_SET
 #undef S_DONE
+
+	/* Everything the scheme asks for must have been read: a string that's
+	 * too long fails to read, and would be used uninitialised */
+	/* (A bad command drops the player and throws away the rest of the
+	 * queue: this runs from the command queue, not the network.) */
+	if (n < scheme_field_count(custom_command_schemes[custom_commands[i].scheme]))
+	{
+		cq_clear(&p_ptr->cbuf);
+		player_disconnect(p_ptr, "Malformed command.");
+		return -1;
+	}
+
+	/* Item numbers must be in range (they index the pack or the store) */
+	if (!command_items_ok(&custom_commands[i], item, dir))
+	{
+		cq_clear(&p_ptr->cbuf);
+		player_disconnect(p_ptr, format("Bad item %d.", (int)item));
+		return -1;
+	}
 
 	/* Remember how much energy player had */
 	old_energy = p_ptr->energy;
