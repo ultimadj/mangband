@@ -372,8 +372,13 @@ const custom_command_type custom_commands[MAX_CUSTOM_COMMANDS] =
 		'H', PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_take,
 		0, 0, "", "Mule: take everything back"
 	},
-	{ /* Send the mule to town (or buy a new one there) */
-		'K', PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_send,
+	{ /* Buy a mule in town, or trade up (keys K, V and _ are the client's own) */
+		KTRL('L'), PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_buy,
+		(COMMAND_NEED_VALUE),
+		0, "Buy which mule (1 basic, 2 smart, 3 fast, 4 assistant)? ", "Mule: buy or trade up"
+	},
+	{ /* Send the mule to town */
+		KTRL('T'), PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_send,
 		0, 0, "", "Mule: send to town"
 	},
 	{ /* Where it is, what it carries, the last trip */
@@ -381,7 +386,7 @@ const custom_command_type custom_commands[MAX_CUSTOM_COMMANDS] =
 		0, 0, "", "Mule: status"
 	},
 	{ /* Gold for its pouch (identify fees, shopping) */
-		'V', PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_pouch_give,
+		KTRL('B'), PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_pouch_give,
 		(COMMAND_NEED_VALUE),
 		0, "Gold to put in the mule's pouch? ", "Mule: give gold"
 	},

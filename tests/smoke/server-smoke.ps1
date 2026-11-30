@@ -217,6 +217,9 @@ try {
     # --- Pack mule (BUGS.md #34); trips take no time (MULE_TIME_SCALE = 0) ---
     if (Test-Path $idsExe) {
         $ids = Get-MangCommandIds $idsExe
+        $kBuy = "$([char]12)/4"     # Ctrl-L: buy or trade up
+        $kSend = "$([char]20)/0"    # Ctrl-T: send to town
+        $kPouch = "$([char]2)/4"    # Ctrl-B: gold into the pouch
         $results = @{}
         try {
             $m = Connect-Mang $port
@@ -224,41 +227,54 @@ try {
             Receive-Mang $m 1500
             Enter-MangGame $m
 
+            # No mule to start with; a basic mule costs 100 (everyone starts
+            # with at least 100 gold), and there's no buying the same again
             $t = Invoke-MangCommand $m $ids['W/0'] $null
-            $results.start = ($t -match 'Your mule is with you')
+            $results.none = ($t -match 'You have no mule\. Buy one in town')
+            $t = Invoke-MangCommand $m $ids[$kBuy] (U32 1)
+            $results.buy = ($t -match 'You buy a basic mule for 100 gold')
+            $t = Invoke-MangCommand $m $ids[$kBuy] (U32 1)
+            $results.same = ($t -match 'you can only trade up')
+
+            # A basic mule doesn't identify or pick things up
+            $t = Invoke-MangCommand $m $ids['Y/9'] ([byte[]]@(0) + (U32 1))
+            $results.noid = ($t -match 'Only a smart mule or an assistant can identify')
+            $t = Invoke-MangCommand $m $ids['`/0'] $null
+            $results.noloot = ($t -match 'Only an assistant picks things up')
 
             # Under the floor price: it comes back to you
             $null = Invoke-MangCommand $m $ids['X/4'] (U32 99999)
             $t = Invoke-MangCommand $m $ids['O/9'] ([byte[]]@(0) + (U32 1))
             $results.give = ($t -match 'You give your mule')
-            $t = Invoke-MangCommand $m $ids['K/0'] $null 4000
-            $results.floor = ($t -match 'Your mule is back with 0 gold and 1 item for you')
+            $t = Invoke-MangCommand $m $ids[$kSend] $null 4000
+            $results.floor = ($t -match 'Your basic mule is back with 0 gold and 1 item for you')
 
             # Floor 1: it sells, and you get the gold on its return
             $null = Invoke-MangCommand $m $ids['X/4'] (U32 1)
             $null = Invoke-MangCommand $m $ids['O/9'] ([byte[]]@(0) + (U32 1))
-            $t = Invoke-MangCommand $m $ids['K/0'] $null 4000
-            $results.sold = ($t -match 'Your mule is back with [1-9][0-9]* gold')
+            $t = Invoke-MangCommand $m $ids[$kSend] $null 4000
+            $results.sold = ($t -match 'Your basic mule is back with [1-9][0-9]* gold')
             $t = Invoke-MangCommand $m $ids['W/0'] $null
             $results.ledger = ($t -match 'Sold .+ to the .+ for [0-9]+ gold')
 
             # Settings that should survive a restart
-            $t = Invoke-MangCommand $m $ids['`/0'] $null
-            $results.loot = ($t -match 'Auto-loot on')
-            $t = Invoke-MangCommand $m $ids['V/4'] (U32 5)
+            $t = Invoke-MangCommand $m $ids[$kPouch] (U32 5)
             $results.pouch = ($t -match 'You put 5 gold in your mule')
             $t = Invoke-MangCommand $m $ids['x/17'] ((U32 1000) + [byte[]]@(5) + [System.Text.Encoding]::ASCII.GetBytes('Speed'))
             $results.want = ($t -match 'Shopping list 1: "Speed", up to 1000 gold')
-            $t = Invoke-MangCommand $m $ids['K/0'] $null
+            $t = Invoke-MangCommand $m $ids[$kSend] $null
             $null = Invoke-MangCommand $m $ids['y/4'] (U32 99)
             Close-Mang $m
         } catch { }
-        Check $results.start 'every character starts with a mule, with them'
+        Check $results.none 'a new character has no mule, and is told the prices'
+        Check $results.buy 'a basic mule costs 100 gold in town'
+        Check $results.same 'buying the same kind again is refused (trade up only)'
+        Check $results.noid 'a basic mule refuses "identify, then sell"'
+        Check $results.noloot 'a basic mule refuses auto-loot (assistant only)'
         Check $results.give 'items can be given to the mule'
         Check $results.floor 'an item no store will pay the floor price for comes back'
         Check $results.sold 'the mule sells in town and pays out on its return'
         Check $results.ledger 'mule status shows the trip (what sold, where, for how much)'
-        Check $results.loot 'auto-loot can be turned on'
         Check $results.pouch 'gold can go in the pouch'
         Check $results.want 'the shopping list takes entries'
 
@@ -282,10 +298,10 @@ try {
             Receive-Mang $m 1500
             Resume-MangGame $m
             $t = Invoke-MangCommand $m $ids['W/0'] $null
-            $back = ($t -match 'Pouch: 5 gold\. Floor price: 1 gold\. Auto-loot: on')
+            $back = ($t -match 'Your basic mule is with you\. Pouch: 5 gold\. Floor price: 1 gold\.')
             Close-Mang $m
         } catch { }
-        Check $back 'after a restart the mule comes back from the save (pouch, floor, auto-loot)'
+        Check $back 'after a restart the mule comes back from the save (kind, pouch, floor)'
         Check (-not $p2.HasExited) 'the server loads a mule from a save file without trouble'
     }
 }

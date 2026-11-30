@@ -1,7 +1,11 @@
 /* File: mule.c */
 /* Purpose: the pack mule.
  *
- * Every character has a mule. Give it items from your pack (to sell, or to
+ * Buy a mule in town (Ctrl-L): a basic mule sells, a smart mule also
+ * identifies, a fast mule travels in half the time, and an assistant is
+ * smart and fast, picks up what you walk over, and heads off by itself
+ * when its pack is nearly full. Trade up by paying the difference. Give it
+ * items from your pack (to sell, or to
  * identify and then sell), gold for its pouch, and a black market shopping
  * list, then send it to town. It travels from your depth, spends some time
  * in town, and comes back to wherever you are:
@@ -13,8 +17,9 @@
  *     loses an item or some gold, or is killed with everything it carries;
  *   - back with you it hands over the gold and the items it brought back
  *     (bought, too good to sell, or not worth your floor price).
- * With auto-loot on, while it's with you, it picks up weapons, armour and
- * unknown potions/scrolls/devices/jewellery you walk over.
+ * An assistant with auto-loot on, while it's with you, picks up weapons,
+ * armour and unknown potions/scrolls/devices/jewellery you walk over,
+ * marked to identify then sell (special items come back to you).
  *
  * Trip times count only while you're in the game. The rules (times, odds,
  * best offer, floor, loot filter) are in mule-rules.h.
@@ -135,22 +140,30 @@ static void mule_where(player_type *p_ptr, char *buf, size_t len)
 		case MULE_TO_TOWN: strnfmt(buf, len, "on the way to town (%ld s)", (long)p_ptr->mule_timer); break;
 		case MULE_IN_TOWN: strnfmt(buf, len, "in town (%ld s)", (long)p_ptr->mule_timer); break;
 		case MULE_COMING_BACK: strnfmt(buf, len, "on the way back (%ld s)", (long)p_ptr->mule_timer); break;
-		default: my_strcpy(buf, "lost: buy a new one in town", len); break;
+		default: my_strcpy(buf, "with you", len); break;
 	}
+}
+
+/* "<lead> Buy one in town (Ctrl-L): basic 100, ..." */
+static void mule_prices_msg(player_type *p_ptr, cptr lead)
+{
+	msg_format(p_ptr, "%s Buy one in town (Ctrl-L): 1) basic mule %ld gold, 2) smart mule %ld, 3) fast mule %ld, 4) assistant %ld.",
+		lead, (long)cfg_mule_price[MULE_BASIC], (long)cfg_mule_price[MULE_SMART],
+		(long)cfg_mule_price[MULE_FAST], (long)cfg_mule_price[MULE_ASSISTANT]);
 }
 
 /* Is it here to take orders? Says why not. */
 static bool mule_here(player_type *p_ptr)
 {
 	char where[80];
-	if (p_ptr->mule_state == MULE_WITH_YOU) return TRUE;
-	if (p_ptr->mule_state == MULE_LOST)
-		msg_format(p_ptr, "You have no mule. Send for one in town (%ld gold).", (long)cfg_mule_price);
-	else
+	if (p_ptr->mule_kind == MULE_NONE)
 	{
-		mule_where(p_ptr, where, sizeof(where));
-		msg_format(p_ptr, "Your mule is %s.", where);
+		mule_prices_msg(p_ptr, "You have no mule.");
+		return FALSE;
 	}
+	if (p_ptr->mule_state == MULE_WITH_YOU) return TRUE;
+	mule_where(p_ptr, where, sizeof(where));
+	msg_format(p_ptr, "Your %s is %s.", mule_kind_name(p_ptr->mule_kind), where);
 	return FALSE;
 }
 
@@ -163,6 +176,11 @@ static void mule_give(player_type *p_ptr, int item, int amt, byte order)
 	char o_name[80];
 
 	if (!mule_here(p_ptr)) return;
+	if (order == MULE_IDENTIFY && !mule_can_identify(p_ptr->mule_kind))
+	{
+		msg_print(p_ptr, "Only a smart mule or an assistant can identify things.");
+		return;
+	}
 	if (item < 0 || item >= INVEN_PACK || !p_ptr->inventory[item].k_idx)
 	{
 		msg_print(p_ptr, "You can only give your mule things from your pack.");
@@ -227,42 +245,77 @@ void do_cmd_mule_take(player_type *p_ptr)
 	else msg_format(p_ptr, "You take back %d item%s; %d won't fit in your pack.", got, got == 1 ? "" : "s", left);
 }
 
-/* Send it to town (or, if it was killed and you're in town, buy a new one) */
-void do_cmd_mule_send(player_type *p_ptr)
+/* Set off for town from where you are */
+static void mule_start_trip(player_type *p_ptr)
 {
-	if (p_ptr->mule_state == MULE_LOST)
-	{
-		if (p_ptr->dun_depth != 0)
-		{
-			msg_format(p_ptr, "You have no mule. You can buy one in town (%ld gold).", (long)cfg_mule_price);
-			return;
-		}
-		if (p_ptr->au < cfg_mule_price)
-		{
-			msg_format(p_ptr, "A new mule costs %ld gold.", (long)cfg_mule_price);
-			return;
-		}
-		p_ptr->au -= cfg_mule_price;
-		p_ptr->redraw |= (PR_GOLD);
-		p_ptr->mule_state = MULE_WITH_YOU;
-		p_ptr->mule_timer = 0;
-		msg_format(p_ptr, "You buy a new mule for %ld gold.", (long)cfg_mule_price);
-		return;
-	}
-	if (!mule_here(p_ptr)) return;
-	if (!mule_has_errands(p_ptr))
-	{
-		msg_print(p_ptr, "Your mule has nothing to sell or buy.");
-		return;
-	}
-
 	p_ptr->mule_ledger_n = 0;
 	p_ptr->mule_earned = 0;
 	p_ptr->mule_depth = p_ptr->dun_depth;
 	p_ptr->mule_state = MULE_TO_TOWN;
-	p_ptr->mule_timer = mule_travel_secs(p_ptr->dun_depth, cfg_mule_travel_base, cfg_mule_travel_level, cfg_mule_time_scale);
-	if (p_ptr->mule_timer) msg_format(p_ptr, "Your mule sets off for town (about %ld seconds each way).", (long)p_ptr->mule_timer);
-	else msg_print(p_ptr, "Your mule heads off into town.");
+	p_ptr->mule_timer = mule_travel_secs(p_ptr->dun_depth, cfg_mule_travel_base, cfg_mule_travel_level,
+		cfg_mule_time_scale, mule_is_fast(p_ptr->mule_kind));
+	if (p_ptr->mule_timer)
+		msg_format(p_ptr, "Your %s sets off for town (about %ld seconds each way).",
+			mule_kind_name(p_ptr->mule_kind), (long)p_ptr->mule_timer);
+	else msg_format(p_ptr, "Your %s heads off into town.", mule_kind_name(p_ptr->mule_kind));
+}
+
+void do_cmd_mule_send(player_type *p_ptr)
+{
+	if (!mule_here(p_ptr)) return;
+	if (!mule_has_errands(p_ptr))
+	{
+		msg_format(p_ptr, "Your %s has nothing to sell or buy.", mule_kind_name(p_ptr->mule_kind));
+		return;
+	}
+	mule_start_trip(p_ptr);
+}
+
+/*
+ * Buy a mule in town (1 basic, 2 smart, 3 fast, 4 assistant), or trade
+ * up to a dearer one by paying the difference. Its pack, pouch, settings
+ * and shopping list carry over.
+ */
+void do_cmd_mule_buy(player_type *p_ptr, int kind)
+{
+	int have = p_ptr->mule_kind;
+	s32b cost = mule_trade_cost(have, kind, cfg_mule_price);
+
+	if (kind < MULE_BASIC || kind > MULE_ASSISTANT)
+	{
+		mule_prices_msg(p_ptr, "Which mule?");
+		return;
+	}
+	if (p_ptr->dun_depth != 0)
+	{
+		msg_print(p_ptr, "Mules are sold in town.");
+		return;
+	}
+	if (have != MULE_NONE && p_ptr->mule_state != MULE_WITH_YOU)
+	{
+		msg_format(p_ptr, "Wait for your %s to come back first.", mule_kind_name(have));
+		return;
+	}
+	if (cost < 0)
+	{
+		msg_format(p_ptr, "You have a %s; you can only trade up to a dearer one.", mule_kind_name(have));
+		return;
+	}
+	if (p_ptr->au < cost)
+	{
+		msg_format(p_ptr, "A %s costs %ld gold%s.", mule_kind_name(kind), (long)cost,
+			have != MULE_NONE ? " with your old one traded in" : "");
+		return;
+	}
+
+	p_ptr->au -= cost;
+	p_ptr->redraw |= (PR_GOLD);
+	p_ptr->mule_kind = kind;
+	p_ptr->mule_state = MULE_WITH_YOU;
+	p_ptr->mule_timer = 0;
+	if (!mule_can_loot(kind)) p_ptr->mule_autoloot = FALSE;
+	if (have == MULE_NONE) msg_format(p_ptr, "You buy a %s for %ld gold.", mule_kind_name(kind), (long)cost);
+	else msg_format(p_ptr, "You trade your %s in for a %s (%ld gold).", mule_kind_name(have), mule_kind_name(kind), (long)cost);
 }
 
 void do_cmd_mule_status(player_type *p_ptr)
@@ -270,12 +323,17 @@ void do_cmd_mule_status(player_type *p_ptr)
 	char where[80], o_name[80];
 	int i, n = 0;
 
-	mule_where(p_ptr, where, sizeof(where));
-	msg_format(p_ptr, "Your mule is %s. Pouch: %ld gold. Floor price: %ld gold. Auto-loot: %s.",
-		where, (long)p_ptr->mule_pouch, (long)mule_floor_of(p_ptr->mule_floor),
-		p_ptr->mule_autoloot ? "on" : "off");
+	if (p_ptr->mule_kind == MULE_NONE) mule_prices_msg(p_ptr, "You have no mule.");
+	else
+	{
+		mule_where(p_ptr, where, sizeof(where));
+		msg_format(p_ptr, "Your %s is %s. Pouch: %ld gold. Floor price: %ld gold.%s",
+			mule_kind_name(p_ptr->mule_kind), where, (long)p_ptr->mule_pouch,
+			(long)mule_floor_of(p_ptr->mule_floor),
+			mule_can_loot(p_ptr->mule_kind) ? (p_ptr->mule_autoloot ? " Auto-loot: on." : " Auto-loot: off.") : "");
+	}
 
-	if (p_ptr->mule_state != MULE_LOST)
+	if (p_ptr->mule_kind != MULE_NONE)
 	{
 		msg_format(p_ptr, "Pack: %d of %d slots.", mule_count(p_ptr), MULE_PACK);
 		for (i = 0; i < MULE_PACK; i++)
@@ -376,9 +434,16 @@ void do_cmd_mule_unwant(player_type *p_ptr, int which)
 
 void do_cmd_mule_autoloot(player_type *p_ptr)
 {
+	if (p_ptr->mule_kind != MULE_NONE && !mule_can_loot(p_ptr->mule_kind))
+	{
+		msg_format(p_ptr, "Only an assistant picks things up (trade up in town for %ld gold more).",
+			(long)mule_trade_cost(p_ptr->mule_kind, MULE_ASSISTANT, cfg_mule_price));
+		return;
+	}
+	if (!mule_here(p_ptr)) return;
 	p_ptr->mule_autoloot = !p_ptr->mule_autoloot;
 	if (p_ptr->mule_autoloot)
-		msg_print(p_ptr, "Auto-loot on: your mule picks up weapons, armour and unknown items you walk over.");
+		msg_print(p_ptr, "Auto-loot on: your assistant picks up weapons, armour and unknown items you walk over.");
 	else
 		msg_print(p_ptr, "Auto-loot off.");
 }
@@ -392,6 +457,7 @@ bool mule_autoloot(player_type *p_ptr, object_type *o_ptr)
 {
 	char o_name[80];
 
+	if (!mule_can_loot(p_ptr->mule_kind)) return FALSE;
 	if (!p_ptr->mule_autoloot || p_ptr->mule_state != MULE_WITH_YOU) return FALSE;
 	if (!mule_loot_wanted(o_ptr->tval, object_aware_p(p_ptr, o_ptr) ? TRUE : FALSE)) return FALSE;
 	if (true_artifact_p(o_ptr)) return FALSE;
@@ -401,7 +467,15 @@ bool mule_autoloot(player_type *p_ptr, object_type *o_ptr)
 	object_own(p_ptr, o_ptr);
 	object_desc(p_ptr, o_name, sizeof(o_name), o_ptr, TRUE, 3);
 	mule_add(p_ptr, o_ptr, MULE_IDENTIFY);
-	msg_format(p_ptr, "Your mule picks up %s.", o_name);
+	msg_format(p_ptr, "Your assistant picks up %s.", o_name);
+
+	/* Nearly full: off to town by itself (identify, sell, bring back the
+	 * good stuff) */
+	if (mule_heads_off(p_ptr->mule_kind, mule_count(p_ptr)))
+	{
+		msg_print(p_ptr, "Your assistant's pack is nearly full.");
+		mule_start_trip(p_ptr);
+	}
 	return TRUE;
 }
 
@@ -420,11 +494,17 @@ static bool mule_ambush(player_type *p_ptr, int depth)
 
 	if (what == MULE_KILLED)
 	{
+		char buf2[160];
+		strnfmt(buf2, sizeof(buf2), "Your %s was killed in an ambush on the road! Everything it carried is lost.",
+			mule_kind_name(p_ptr->mule_kind));
 		mule_lose_all(p_ptr);
-		p_ptr->mule_state = MULE_LOST;
+		p_ptr->mule_kind = MULE_NONE;
+		p_ptr->mule_state = MULE_WITH_YOU;
 		p_ptr->mule_timer = 0;
-		mule_log(p_ptr, "Your mule was killed in an ambush. Everything it carried is lost.");
-		msg_print(p_ptr, "Your mule was killed in an ambush on the road! Everything it carried is lost.");
+		p_ptr->mule_autoloot = FALSE;
+		mule_log(p_ptr, buf2);
+		msg_print(p_ptr, buf2);
+		mule_prices_msg(p_ptr, "");
 		return TRUE;
 	}
 
@@ -474,7 +554,7 @@ static void mule_sell_all(player_type *p_ptr)
 
 		if (!o_ptr->k_idx || p_ptr->mule_order[i] == MULE_KEEP) continue;
 
-		if (p_ptr->mule_order[i] == MULE_IDENTIFY)
+		if (p_ptr->mule_order[i] == MULE_IDENTIFY && mule_can_identify(p_ptr->mule_kind))
 		{
 			if (!object_aware_p(p_ptr, o_ptr) || !object_known_p(p_ptr, o_ptr))
 			{
@@ -609,7 +689,7 @@ static void mule_arrive(player_type *p_ptr)
 	}
 	mule_compact(p_ptr);
 
-	msg_format(p_ptr, "Your mule is back with %ld gold%s.", (long)gold,
+	msg_format(p_ptr, "Your %s is back with %ld gold%s.", mule_kind_name(p_ptr->mule_kind), (long)gold,
 		given ? format(" and %d item%s for you", given, given == 1 ? "" : "s") : "");
 	if (left) msg_format(p_ptr, "%d item%s stay in its pack (yours is full).", left, left == 1 ? "" : "s");
 	if (p_ptr->mule_ledger_n) msg_print(p_ptr, "Mule status (W) has the full report.");
@@ -623,7 +703,7 @@ void mule_second(player_type *p_ptr)
 {
 	int steps;
 
-	if (p_ptr->mule_state == MULE_WITH_YOU || p_ptr->mule_state == MULE_LOST) return;
+	if (p_ptr->mule_kind == MULE_NONE || p_ptr->mule_state == MULE_WITH_YOU) return;
 
 	/* Shop every second while in town */
 	if (p_ptr->mule_state == MULE_IN_TOWN) mule_shop(p_ptr);
@@ -646,7 +726,7 @@ void mule_second(player_type *p_ptr)
 				p_ptr->mule_state = MULE_COMING_BACK;
 				p_ptr->mule_depth = p_ptr->dun_depth;
 				p_ptr->mule_timer = mule_travel_secs(p_ptr->dun_depth, cfg_mule_travel_base,
-					cfg_mule_travel_level, cfg_mule_time_scale);
+					cfg_mule_travel_level, cfg_mule_time_scale, mule_is_fast(p_ptr->mule_kind));
 				break;
 
 			case MULE_COMING_BACK:

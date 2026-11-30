@@ -11,13 +11,52 @@
 /* Default floor price: the mule won't sell a lot for less */
 #define MULE_DEFAULT_FLOOR	100
 
+/*** Kinds of mule ***/
+
+/* What each kind can do */
+static bool mule_can_identify(int kind) { return (kind == MULE_SMART || kind == MULE_ASSISTANT); }
+static bool mule_is_fast(int kind)      { return (kind == MULE_FAST || kind == MULE_ASSISTANT); }
+static bool mule_can_loot(int kind)     { return (kind == MULE_ASSISTANT); }
+
+static cptr mule_kind_name(int kind)
+{
+	switch (kind)
+	{
+		case MULE_BASIC: return "basic mule";
+		case MULE_SMART: return "smart mule";
+		case MULE_FAST: return "fast mule";
+		case MULE_ASSISTANT: return "assistant";
+	}
+	return "mule";
+}
+
+/* Gold to get mule 'want' when you have 'have' (MULE_NONE = buying your
+ * first): its price, or the difference when trading up. -1 if not
+ * allowed (no such mule, or not a step up in price). */
+static s32b mule_trade_cost(int have, int want, const s32b *prices)
+{
+	if (want < MULE_BASIC || want > MULE_ASSISTANT) return -1;
+	if (have < MULE_BASIC || have > MULE_ASSISTANT) return prices[want];
+	if (prices[want] <= prices[have]) return -1;
+	return prices[want] - prices[have];
+}
+
+/* An assistant sets off by itself once its pack is nearly full */
+static bool mule_heads_off(int kind, int used)
+{
+	return (mule_can_loot(kind) && used >= MULE_PACK - 2);
+}
+
 /* One way between depth 'depth' and town: base + per_level per level,
- * scaled by 'scale' percent (the config's MULE_TIME_SCALE) */
-static int mule_travel_secs(int depth, int base, int per_level, int scale)
+ * scaled by 'scale' percent (the config's MULE_TIME_SCALE); fast mules
+ * take half the time */
+static int mule_travel_secs(int depth, int base, int per_level, int scale, bool fast)
 {
 	int levels = (depth < 0) ? -depth : depth;
+	int secs;
 	if (!depth) return 0;	/* Already in town */
-	return ((base + per_level * levels) * scale) / 100;
+	secs = ((base + per_level * levels) * scale) / 100;
+	return fast ? secs / 2 : secs;
 }
 
 /* Time spent in town (selling, identifying, shopping) */

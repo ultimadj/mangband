@@ -1670,7 +1670,8 @@ struct player_type
 	/* Pack mule (server: see mule.c) */
 	object_type mule_inven[MULE_PACK];	/* What it carries */
 	byte mule_order[MULE_PACK];	/* MULE_SELL / MULE_IDENTIFY / MULE_KEEP, per slot */
-	byte mule_state;		/* MULE_WITH_YOU ... MULE_LOST */
+	byte mule_kind; 		/* MULE_NONE, MULE_BASIC ... MULE_ASSISTANT */
+	byte mule_state;		/* MULE_WITH_YOU ... MULE_COMING_BACK */
 	s32b mule_timer;		/* Seconds left in this state (counts while you play) */
 	s16b mule_depth;		/* Depth it set off from */
 	s32b mule_pouch;		/* Your gold for identify fees and shopping */

@@ -1856,8 +1856,24 @@ static errr rd_mule(player_type *p_ptr)
 	object_type forge;
 
 	if (!start_section_read("mule")) return (-1);
+
+	/* Which mule (saves from before mule kinds had a basic mule) */
+	if (value_exists("kind"))
+	{
+		if (!read_int("kind", &tmp)) return (-1);
+		p_ptr->mule_kind = (tmp >= MULE_NONE && tmp <= MULE_ASSISTANT) ? tmp : MULE_NONE;
+	}
+	else p_ptr->mule_kind = MULE_BASIC;
+
 	if (!read_int("state", &tmp)) return (-1);
 	p_ptr->mule_state = (tmp >= MULE_WITH_YOU && tmp <= MULE_LOST) ? tmp : MULE_WITH_YOU;
+
+	/* Old saves: a killed mule */
+	if (p_ptr->mule_state == MULE_LOST)
+	{
+		p_ptr->mule_kind = MULE_NONE;
+		p_ptr->mule_state = MULE_WITH_YOU;
+	}
 	if (!read_int("timer", &tmp)) return (-1);
 	p_ptr->mule_timer = tmp;
 	if (!read_int("depth", &tmp)) return (-1);

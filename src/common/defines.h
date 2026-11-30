@@ -383,7 +383,14 @@
 #define MULE_TO_TOWN	1
 #define MULE_IN_TOWN	2
 #define MULE_COMING_BACK	3
-#define MULE_LOST   	4	/* Killed: buy a new one in town */
+#define MULE_LOST   	4	/* Old saves only: now a killed mule is MULE_NONE */
+
+/* Which mule you have (bought in town; prices are MULE_PRICE_* settings) */
+#define MULE_NONE   	0	/* No mule (never bought, or killed) */
+#define MULE_BASIC  	1	/* Sells */
+#define MULE_SMART  	2	/* Sells, and identifies first */
+#define MULE_FAST   	3	/* Sells, travels in half the time */
+#define MULE_ASSISTANT	4	/* Smart and fast, picks things up, goes when full */
 
 /* What to do with each item it carries */
 #define MULE_SELL   	0	/* Sell to the best-paying store */

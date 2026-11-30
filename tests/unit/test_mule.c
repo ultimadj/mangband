@@ -12,12 +12,12 @@ static void test_setup(void) { }
  * town; wilderness counts by distance; the time scale shrinks it all */
 static void travel_time_grows_with_depth(void)
 {
-	CHECK_INT(mule_travel_secs(0, 30, 3, 100), 0);	/* In town */
-	CHECK_INT(mule_travel_secs(1, 30, 3, 100), 33);	/* 50 ft */
-	CHECK_INT(mule_travel_secs(20, 30, 3, 100), 90);	/* 1000 ft */
-	CHECK_INT(mule_travel_secs(-4, 30, 3, 100), 42);	/* Wilderness */
-	CHECK_INT(mule_travel_secs(20, 30, 3, 50), 45);	/* Half time */
-	CHECK_INT(mule_travel_secs(20, 30, 3, 0), 0);	/* Instant (tests) */
+	CHECK_INT(mule_travel_secs(0, 30, 3, 100, FALSE), 0);	/* In town */
+	CHECK_INT(mule_travel_secs(1, 30, 3, 100, FALSE), 33);	/* 50 ft */
+	CHECK_INT(mule_travel_secs(20, 30, 3, 100, FALSE), 90);	/* 1000 ft */
+	CHECK_INT(mule_travel_secs(-4, 30, 3, 100, FALSE), 42);	/* Wilderness */
+	CHECK_INT(mule_travel_secs(20, 30, 3, 50, FALSE), 45);	/* Half time */
+	CHECK_INT(mule_travel_secs(20, 30, 3, 0, FALSE), 0);	/* Instant (tests) */
 	CHECK_INT(mule_town_secs(60, 100), 60);
 	CHECK_INT(mule_town_secs(60, 0), 0);
 }
@@ -99,8 +99,68 @@ static void shopping_list_matches(void)
 	CHECK(!mule_want_matches(&w, "a Ring of Speed <+5>", 100));	/* Unused entry */
 }
 
+/* #35: prices 100 / 500 / 1,000 / 2,000; your first mule costs its price,
+ * trading up costs the difference, and there's no trading down */
+static void mule_prices_and_trading_up(void)
+{
+	s32b prices[5] = { 0, 100, 500, 1000, 2000 };
+
+	CHECK_INT(mule_trade_cost(MULE_NONE, MULE_BASIC, prices), 100);
+	CHECK_INT(mule_trade_cost(MULE_NONE, MULE_SMART, prices), 500);
+	CHECK_INT(mule_trade_cost(MULE_NONE, MULE_FAST, prices), 1000);
+	CHECK_INT(mule_trade_cost(MULE_NONE, MULE_ASSISTANT, prices), 2000);
+	CHECK_INT(mule_trade_cost(MULE_BASIC, MULE_SMART, prices), 400);
+	CHECK_INT(mule_trade_cost(MULE_SMART, MULE_ASSISTANT, prices), 1500);
+	CHECK_INT(mule_trade_cost(MULE_SMART, MULE_FAST, prices), 500);
+	CHECK_INT(mule_trade_cost(MULE_FAST, MULE_SMART, prices), -1);	/* Cheaper */
+	CHECK_INT(mule_trade_cost(MULE_BASIC, MULE_BASIC, prices), -1);	/* Same */
+	CHECK_INT(mule_trade_cost(MULE_ASSISTANT, MULE_ASSISTANT, prices), -1);
+	CHECK_INT(mule_trade_cost(MULE_NONE, 5, prices), -1);	/* No such mule */
+	CHECK_INT(mule_trade_cost(MULE_NONE, MULE_NONE, prices), -1);
+}
+
+/* #35: what each kind does: smart and assistant identify; fast and
+ * assistant travel in half the time (town time is the same); only the
+ * assistant picks things up */
+static void mule_kinds_abilities(void)
+{
+	CHECK(!mule_can_identify(MULE_BASIC));
+	CHECK(mule_can_identify(MULE_SMART));
+	CHECK(!mule_can_identify(MULE_FAST));
+	CHECK(mule_can_identify(MULE_ASSISTANT));
+
+	CHECK(!mule_is_fast(MULE_BASIC));
+	CHECK(!mule_is_fast(MULE_SMART));
+	CHECK(mule_is_fast(MULE_FAST));
+	CHECK(mule_is_fast(MULE_ASSISTANT));
+	CHECK_INT(mule_travel_secs(20, 30, 3, 100, TRUE), 45);	/* 90 halved */
+	CHECK_INT(mule_travel_secs(0, 30, 3, 100, TRUE), 0);
+
+	CHECK(!mule_can_loot(MULE_BASIC));
+	CHECK(!mule_can_loot(MULE_SMART));
+	CHECK(!mule_can_loot(MULE_FAST));
+	CHECK(mule_can_loot(MULE_ASSISTANT));
+
+	CHECK_STR(mule_kind_name(MULE_SMART), "smart mule");
+	CHECK_STR(mule_kind_name(MULE_ASSISTANT), "assistant");
+}
+
+/* #35: an assistant heads off by itself when its pack is nearly full
+ * (two slots left); other mules wait to be sent */
+static void assistant_heads_off_when_nearly_full(void)
+{
+	CHECK(!mule_heads_off(MULE_ASSISTANT, MULE_PACK - 3));
+	CHECK(mule_heads_off(MULE_ASSISTANT, MULE_PACK - 2));
+	CHECK(mule_heads_off(MULE_ASSISTANT, MULE_PACK));
+	CHECK(!mule_heads_off(MULE_SMART, MULE_PACK));
+	CHECK(!mule_heads_off(MULE_FAST, MULE_PACK));
+}
+
 int main(void)
 {
+	RUN(mule_prices_and_trading_up);
+	RUN(mule_kinds_abilities);
+	RUN(assistant_heads_off_when_nearly_full);
 	RUN(travel_time_grows_with_depth);
 	RUN(ambush_chance_grows_with_depth);
 	RUN(ambush_results);

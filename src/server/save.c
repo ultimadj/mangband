@@ -823,6 +823,7 @@ static void wr_mule(player_type *p_ptr)
 	int i, n;
 
 	start_section("mule");
+	write_int("kind", p_ptr->mule_kind);
 	write_int("state", p_ptr->mule_state);
 	write_int("timer", p_ptr->mule_timer);
 	write_int("depth", p_ptr->mule_depth);

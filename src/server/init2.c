@@ -2128,7 +2128,10 @@ void set_server_option(const char * option, char * value)
 	else if (!strcmp(option,"MULE_AMBUSH")) cfg_mule_ambush = atoi(value);
 	else if (!strcmp(option,"MULE_AMBUSH_MAX")) cfg_mule_ambush_max = atoi(value);
 	else if (!strcmp(option,"MULE_DEATH")) cfg_mule_death = atoi(value);
-	else if (!strcmp(option,"MULE_PRICE")) cfg_mule_price = atoi(value);
+	else if (!strcmp(option,"MULE_PRICE_BASIC")) cfg_mule_price[MULE_BASIC] = atoi(value);
+	else if (!strcmp(option,"MULE_PRICE_SMART")) cfg_mule_price[MULE_SMART] = atoi(value);
+	else if (!strcmp(option,"MULE_PRICE_FAST")) cfg_mule_price[MULE_FAST] = atoi(value);
+	else if (!strcmp(option,"MULE_PRICE_ASSISTANT")) cfg_mule_price[MULE_ASSISTANT] = atoi(value);
 	else if (!strcmp(option,"FPS"))
 	{
 		cfg_fps = atoi(value);
