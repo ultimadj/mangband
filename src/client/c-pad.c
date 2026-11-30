@@ -12,6 +12,9 @@
 int pad_ctx = PAD_CTX_NONE;
 int pad_preselect_item = PAD_NO_ITEM;
 bool pad_used = FALSE;
+cptr pad_item_extra[PAD_ITEM_EXTRA_MAX];
+int pad_item_extra_n = 0;
+int pad_item_extra_chosen = -1;
 
 void (*pad_rumble_hook)(int strength, int ms) = NULL;
 bool (*pad_voice_listen_hook)(const char **phrases, int num) = NULL;
@@ -873,11 +876,37 @@ void pad_item_menu(void)
 	int cmds[PAD_MENU_MAX];
 	cptr names[PAD_MENU_MAX];
 	char prefer[PAD_MENU_MAX + 1];
+	int extra_cmd[PAD_ITEM_EXTRA_MAX];
 	object_type *o_ptr;
+	bool got;
 
-	/* Choose the item */
+	/* After the items, the pack mule's commands that don't take an item
+	 * (send, status, pouch, shopping list...): the server names them
+	 * "Mule: ..." */
+	pad_item_extra_n = 0;
+	pad_item_extra_chosen = -1;
+	for (i = 0; i < custom_commands && pad_item_extra_n < PAD_ITEM_EXTRA_MAX; i++)
+	{
+		custom_command_type *cc_ptr = &custom_command[i];
+		if (strncmp(cc_ptr->display, "Mule:", 5)) continue;
+		if (cc_ptr->flag & (COMMAND_NEED_ITEM | COMMAND_STORE)) continue;
+		extra_cmd[pad_item_extra_n] = i;
+		pad_item_extra[pad_item_extra_n++] = cc_ptr->display;
+	}
+
+	/* Choose the item (or one of those) */
 	item_tester_tval = 0;
-	if (!c_get_item(&item, "Use which item? ", TRUE, TRUE, FALSE)) return;
+	got = c_get_item(&item, "Use which item? ", TRUE, TRUE, FALSE);
+	i = pad_item_extra_chosen;
+	pad_item_extra_n = 0;
+	pad_item_extra_chosen = -1;
+	if (i >= 0)
+	{
+		command_cmd = custom_command[extra_cmd[i]].m_catch;
+		cmd_custom((byte)extra_cmd[i]);
+		return;
+	}
+	if (!got) return;
 	if (item < 0) return;
 	o_ptr = &inventory[item];
 

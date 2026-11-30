@@ -339,20 +339,60 @@ byte c_secondary_tester(int item)
 	}
 }
 
-/* Controller: number of rows in the displayed item list */
-static int pad_item_rows(void)
+/* Controller: number of items in the displayed item list */
+static int pad_item_count(void)
 {
 	int j;
 	for (j = 0; j < 23 && inven_out_index[j] >= 0; j++) ;
 	return j;
 }
 
+/* Controller: rows the cursor can be on: the items, then any extra rows
+ * (pad_item_extra: the item menu's mule commands) */
+static int pad_item_rows(void)
+{
+	return pad_item_count() + pad_item_extra_n;
+}
+
+/* Screen row of extra row 'k': below the items and their blank "shadow" */
+static int pad_item_extra_row(int k)
+{
+	return pad_item_count() + 2 + k;
+}
+
+/* Controller: draw the extra rows under the list */
+static void pad_item_extras_draw(void)
+{
+	int k, col = command_gap ? command_gap - 2 : 0;
+
+	if (!pad_item_extra_n) return;
+	for (k = 0; k < pad_item_extra_n; k++)
+	{
+		prt("", pad_item_extra_row(k), col);
+		c_put_str(TERM_L_BLUE, pad_item_extra[k], pad_item_extra_row(k), command_gap + 3);
+	}
+	prt("", pad_item_extra_row(pad_item_extra_n), col);
+
+	/* Keep the map from drawing over them */
+	if (!screen_icky) section_icky_row = pad_item_extra_row(pad_item_extra_n) + 1;
+}
+
 /* Controller: highlight the item list row under the cursor */
 static void pad_item_cursor(int row)
 {
 	char label[3];
+	int items = pad_item_count();
 
 	if (row < 0 || row >= pad_item_rows()) return;
+
+	/* An extra row */
+	if (row >= items)
+	{
+		int y = pad_item_extra_row(row - items);
+		if (command_gap > 0) Term_putch(command_gap - 1, y, TERM_YELLOW, '>');
+		Term_putstr(command_gap + 3, y, -1, TERM_YELLOW, pad_item_extra[row - items]);
+		return;
+	}
 
 	strnfmt(label, sizeof(label), "%c)", index_to_label(inven_out_index[row]));
 	if (command_gap > 0) Term_putch(command_gap - 1, row + 1, TERM_YELLOW, '>');
@@ -530,6 +570,7 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 
 			/* Redraw if needed, make screen icky */
 			if (command_see) show_inven();
+			if (command_see) pad_item_extras_draw();
 			if (command_see) pad_item_cursor(pad_row);
 		}
 
@@ -542,6 +583,7 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 
 			/* Redraw if needed, make screen icky */
 			if (command_see) show_equip();
+			if (command_see) pad_item_extras_draw();
 			if (command_see) pad_item_cursor(pad_row);
 		}
 
@@ -620,7 +662,15 @@ bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 		/* Controller: choose the highlighted item (or the default one) */
 		if (which == PAD_KEY_SELECT)
 		{
-			if (command_see && pad_row >= 0 && pad_row < pad_item_rows())
+			int items = pad_item_count();
+
+			/* An extra row (a mule command): no item; the caller runs it */
+			if (command_see && pad_row >= items && pad_row < pad_item_rows())
+			{
+				pad_item_extra_chosen = pad_row - items;
+				which = ESCAPE;
+			}
+			else if (command_see && pad_row >= 0 && pad_row < items)
 				which = index_to_label(inven_out_index[pad_row]);
 			else
 				which = '\r';

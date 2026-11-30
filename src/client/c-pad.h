@@ -108,6 +108,14 @@ extern void pad_init(void);
 /* Item action menu (Y button) */
 extern void pad_item_menu(void);
 
+/* Item menu: extra rows after the items in the "Use which item?" list
+ * (the pack mule's commands). c_get_item draws them and, when one is
+ * chosen, sets pad_item_extra_chosen and returns no item. */
+#define PAD_ITEM_EXTRA_MAX 16
+extern cptr pad_item_extra[PAD_ITEM_EXTRA_MAX];
+extern int pad_item_extra_n;
+extern int pad_item_extra_chosen;
+
 /* Command menu with voice search (Start button), in c-cmd0.c */
 extern char do_cmd_voice_menu(void);
 

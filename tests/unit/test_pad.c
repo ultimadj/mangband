@@ -231,8 +231,19 @@ int send_custom_command(byte i, char item, char dir, s32b value, char *entry)
 }
 
 static int chosen_item = -1;
+static int chosen_extra = -1;	/* Pick this extra row instead of an item */
+static int offered_extra_n = 0;
+static cptr offered_extra[PAD_ITEM_EXTRA_MAX];
 bool c_get_item(int *cp, cptr pmt, bool equip, bool inven, bool floor_)
 {
+	int k;
+	offered_extra_n = pad_item_extra_n;
+	for (k = 0; k < pad_item_extra_n; k++) offered_extra[k] = pad_item_extra[k];
+	if (chosen_extra >= 0 && chosen_extra < pad_item_extra_n)
+	{
+		pad_item_extra_chosen = chosen_extra;
+		return FALSE;
+	}
 	if (chosen_item < 0) return FALSE;
 	*cp = chosen_item;
 	return TRUE;
@@ -327,6 +338,8 @@ static void test_setup(void)
 	WIPE(&ran, ran);
 	WIPE(&sent, sent);
 	chosen_item = -1;
+	chosen_extra = -1;
+	offered_extra_n = 0;
 	menu_count = 0;
 	menu_keys[0] = '\0';
 	menu_choose = 0;
@@ -1604,6 +1617,58 @@ static void item_menu_pin_and_unpin(void)
 }
 
 /* #28: "Pin spells" opens that list's spell browser with this book */
+/* Mule commands as the server names them, for the tests below */
+static int add_mule_commands(void)
+{
+	int first = custom_commands;
+	add_cmd('O', 0, COMMAND_NEED_ITEM | COMMAND_ITEM_INVEN | COMMAND_ITEM_AMMOUNT, "Give to mule: sell");
+	add_cmd(KTRL('L'), 0, COMMAND_NEED_VALUE, "Mule: buy or trade up");
+	add_cmd(KTRL('T'), 0, 0, "Mule: send to town");
+	add_cmd('W', 0, 0, "Mule: status");
+	add_cmd('x', 0, COMMAND_NEED_VALUE | COMMAND_NEED_STRING, "Mule: add to shopping list");
+	return first;
+}
+
+/* #36: after the items, the inventory menu lists the mule's commands that
+ * don't take an item (buy, send, status, shopping list...), not the ones
+ * that do (those are actions on an item) */
+static void item_list_offers_mule_commands(void)
+{
+	give_mage_kit();
+	add_mule_commands();
+	chosen_item = -1;
+	pad_item_menu();
+	CHECK_INT(offered_extra_n, 4);
+	CHECK_STR(offered_extra[0], "Mule: buy or trade up");
+	CHECK_STR(offered_extra[1], "Mule: send to town");
+	CHECK_STR(offered_extra[2], "Mule: status");
+	CHECK_STR(offered_extra[3], "Mule: add to shopping list");
+	CHECK_INT(pad_item_extra_n, 0);	/* Only while the list is up */
+}
+
+/* #36: choosing one of those rows runs that command */
+static void item_list_runs_mule_command(void)
+{
+	int first;
+	give_mage_kit();
+	first = add_mule_commands();
+	chosen_extra = 1;	/* "Mule: send to town" */
+	pad_item_menu();
+	CHECK_INT(ran.calls, 1);
+	CHECK_INT(ran.cmd, first + 2);
+	CHECK_INT(command_cmd, KTRL('T'));
+	CHECK_INT(menu_count, 0);	/* No action menu */
+	CHECK_INT(pad_item_extra_chosen, -1);
+}
+
+/* #36: a server without mule commands: no extra rows */
+static void item_list_without_mule_commands(void)
+{
+	give_mage_kit();
+	pad_item_menu();
+	CHECK_INT(offered_extra_n, 0);
+}
+
 static void item_menu_pin_spells_opens_browser(void)
 {
 	give_mage_kit();
@@ -1727,6 +1792,9 @@ int main(void)
 	RUN(item_menu_offers_pinning);
 	RUN(item_menu_pin_and_unpin);
 	RUN(item_menu_pin_spells_opens_browser);
+	RUN(item_list_offers_mule_commands);
+	RUN(item_list_runs_mule_command);
+	RUN(item_list_without_mule_commands);
 	RUN(identify_sources_spells_first);
 	RUN(identify_with_one_source_needs_no_menu);
 
