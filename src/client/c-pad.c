@@ -456,81 +456,47 @@ bool pad_voice_take(char *buf, int len)
 
 /*** Item action menu ***/
 
-static int pad_menu_cmds[64];
+#define PAD_MENU_MAX	64
+#define PAD_ACT_IDENTIFY	1000	/* Not a server command: see pad_identify() */
 
-static void pad_item_cmd_entry(menu_type *menu, int oid, bool cursor, int row, int col, int width)
+static cptr *pad_pick_names;
+
+static void pad_pick_entry(menu_type *menu, int oid, bool cursor, int row, int col, int width)
 {
 	byte attr = (cursor ? TERM_L_BLUE : TERM_WHITE);
-	custom_command_type *cc_ptr = &custom_command[pad_menu_cmds[oid]];
-	cptr name = cc_ptr->display;
-
-	if (STRZERO(name)) name = cc_ptr->prompt;
-	Term_putstr(col, row, width, attr, name);
+	Term_putstr(col, row, width, attr, pad_pick_names[oid]);
 }
 
 /*
- * Choose an item, then one of the commands that can be used on it
+ * Small pop-up list under a yellow title. Returns the chosen index, or -1.
  */
-void pad_item_menu(void)
+static int pad_pick(cptr title, cptr *names, int n)
 {
-	int item, i, n = 0, cursor = 0;
-	int old_ctx;
-	object_type *o_ptr;
+	int old_ctx, cursor = 0;
 	menu_type menu;
-	menu_iter iter = { 0, 0, 0, pad_item_cmd_entry, NULL };
+	menu_iter iter = { 0, 0, 0, pad_pick_entry, NULL };
 	region area;
 	event_type evt;
-	char o_name[80];
-	int x, y = 1, w = 40, h;
+	char buf[80];
+	int x, y = 1, w = 40, h = n + 2;
 
-	/* Choose the item */
-	item_tester_tval = 0;
-	if (!c_get_item(&item, "Use which item? ", TRUE, TRUE, FALSE)) return;
-	if (item < 0) return;
-	o_ptr = &inventory[item];
-
-	/* Find the commands that accept it */
-	for (i = 0; i < custom_commands && n < (int)N_ELEMENTS(pad_menu_cmds); i++)
-	{
-		custom_command_type *cc_ptr = &custom_command[i];
-
-		if (cc_ptr->flag & (COMMAND_STORE | COMMAND_ITEM_QUICK | COMMAND_ITEM_STORE)) continue;
-		if (item < INVEN_WIELD && !(cc_ptr->flag & COMMAND_ITEM_INVEN)) continue;
-		if (item >= INVEN_WIELD && !(cc_ptr->flag & COMMAND_ITEM_EQUIP)) continue;
-		if (!command_tester_okay(i, item)) continue;
-
-		/* Spell commands only for this class's books (study, cast/pray) */
-		if ((cc_ptr->flag & COMMAND_TEST_SPELL) &&
-		    (c_info[pclass].spell_book != cc_ptr->tval)) continue;
-
-		pad_menu_cmds[n++] = i;
-	}
-
-	if (!n)
-	{
-		c_msg_print("You can't do anything with that.");
-		return;
-	}
-
-	/* Show the actions next to the item's name */
-	h = n + 2;
 	x = Term->wid - w - 1;
 	area.col = x + 2;
 	area.row = y + 2;
 	area.width = w - 3;
 	area.page_rows = n;
 
+	pad_pick_names = names;
 	WIPE(&menu, menu);
 	menu.cmd_keys = "\n\r";
 	menu.count = n;
-	menu.menu_data = pad_menu_cmds;
 	menu_init2(&menu, find_menu_skin(MN_SCROLL), &iter, &area);
 
 	Term_save();
 	window_make(x, y, x + w, y + h + 1);
-	my_strcpy(o_name, inventory_name[item], sizeof(o_name));
-	o_name[w - 3] = '\0';
-	Term_putstr(x + 2, y + 1, -1, TERM_YELLOW, o_name);
+	my_strcpy(buf, title, sizeof(buf));
+	buf[w - 3] = '\0';
+	Term_putstr(x + 2, y + 1, -1, TERM_YELLOW, buf);
 	if (!screen_icky)
 	{
 		section_icky_row = y + h + 3;
@@ -544,11 +510,177 @@ void pad_item_menu(void)
 	Term_load();
 	section_icky_row = section_icky_col = 0;
 
-	if (evt.type != EVT_SELECT) return;
+	return (evt.type == EVT_SELECT) ? evt.index : -1;
+}
+
+/* Id of the (non-store) command bound to key 'c', or -1 */
+static int pad_find_cmd(char c)
+{
+	int i;
+	for (i = 0; i < custom_commands; i++)
+	{
+		if (custom_command[i].flag & COMMAND_STORE) continue;
+		if (custom_command[i].m_catch == c) return i;
+	}
+	return -1;
+}
+
+/* Ways to identify: learned spells first, then scrolls */
+typedef struct
+{
+	int book;	/* Inventory slot of the book or scroll */
+	int spell;	/* Spell in the book, or -1 for a scroll */
+	char name[80];
+} pad_ident_src;
+
+static int pad_ident_sources(pad_ident_src *src, int max)
+{
+	int i, s, n = 0;
+
+	/* Spells (plain Identify first, then *Identify*) */
+	for (i = 0; i < INVEN_WIELD && i < 26; i++)
+	{
+		if (inventory[i].tval != c_info[pclass].spell_book) continue;
+		for (s = 0; s < SPELLS_PER_BOOK && n < max; s++)
+		{
+			byte f = spell_flag[i * SPELLS_PER_BOOK + s];
+			if (spell_info[i][s][0] == '\0') break;
+			if (!my_stristr(spell_info[i][s], "Identify")) continue;
+			if (!(f & PY_SPELL_LEARNED) || (f & PY_SPELL_FORGOTTEN)) continue;
+			if (!(f & PY_SPELL_ITEM)) continue;
+			src[n].book = i;
+			src[n].spell = s;
+			{
+				/* Lines look like "  a) Identify<padding>Lv Mana Fail" */
+				char nm[32];
+				int len;
+				my_strcpy(nm, spell_info[i][s] + 5, 31);
+				for (len = strlen(nm); len > 0 && nm[len - 1] == ' '; len--) nm[len - 1] = '\0';
+				strnfmt(src[n].name, sizeof(src[n].name), "Spell: %s", nm);
+			}
+			n++;
+		}
+	}
+
+	/* Scrolls (whatever "read" accepts) */
+	s = pad_find_cmd('r');
+	for (i = 0; s >= 0 && i < INVEN_WIELD && n < max; i++)
+	{
+		if (!inventory[i].tval || !command_tester_okay(s, i)) continue;
+		if (!my_stristr(inventory_name[i], "Identify")) continue;
+		src[n].book = i;
+		src[n].spell = -1;
+		strnfmt(src[n].name, sizeof(src[n].name), "Scroll: %s", inventory_name[i]);
+		n++;
+	}
+
+	return n;
+}
+
+/*
+ * Identify 'item' with a spell or scroll, asking which if there's a choice.
+ * The target goes in the "direction" slot, which the server reads as the
+ * item to identify for both reading and casting.
+ */
+static void pad_identify(int item)
+{
+	pad_ident_src src[16];
+	cptr names[16];
+	int i, n, pick = 0, cmd;
+
+	n = pad_ident_sources(src, 16);
+	if (!n)
+	{
+		c_msg_print("You have no Identify spell or scroll.");
+		return;
+	}
+	if (n > 1)
+	{
+		for (i = 0; i < n; i++) names[i] = src[i].name;
+		pick = pad_pick("Identify with:", names, n);
+		if (pick < 0) return;
+	}
+
+	if (src[pick].spell >= 0)
+	{
+		cmd = pad_find_cmd(cmd_cast_key());
+		if (cmd < 0) return;
+		send_custom_command((byte)cmd, (char)src[pick].book, (char)item,
+			src[pick].spell, "");
+	}
+	else
+	{
+		cmd = pad_find_cmd('r');
+		if (cmd < 0) return;
+		send_custom_command((byte)cmd, (char)src[pick].book, (char)item, 0, "");
+	}
+}
+
+/*
+ * Choose an item, then one of the commands that can be used on it
+ */
+void pad_item_menu(void)
+{
+	int item, i, n = 0, choice;
+	int cmds[PAD_MENU_MAX];
+	cptr names[PAD_MENU_MAX];
+	object_type *o_ptr;
+
+	/* Choose the item */
+	item_tester_tval = 0;
+	if (!c_get_item(&item, "Use which item? ", TRUE, TRUE, FALSE)) return;
+	if (item < 0) return;
+	o_ptr = &inventory[item];
+
+	/* Find the commands that accept it */
+	for (i = 0; i < custom_commands && n < PAD_MENU_MAX - 1; i++)
+	{
+		custom_command_type *cc_ptr = &custom_command[i];
+
+		if (cc_ptr->flag & (COMMAND_STORE | COMMAND_ITEM_QUICK | COMMAND_ITEM_STORE)) continue;
+		if (item < INVEN_WIELD && !(cc_ptr->flag & COMMAND_ITEM_INVEN)) continue;
+		if (item >= INVEN_WIELD && !(cc_ptr->flag & COMMAND_ITEM_EQUIP)) continue;
+		if (!command_tester_okay(i, item)) continue;
+
+		/* Spell commands only for this class's books (study, cast/pray) */
+		if ((cc_ptr->flag & COMMAND_TEST_SPELL) &&
+		    (c_info[pclass].spell_book != cc_ptr->tval)) continue;
+
+		cmds[n] = i;
+		names[n] = STRZERO(cc_ptr->display) ? cc_ptr->prompt : cc_ptr->display;
+		if (cc_ptr->m_catch == 'k') names[n] = "Kill (destroy)";
+		n++;
+	}
+
+	/* Identify, with a spell or a scroll */
+	{
+		pad_ident_src src[1];
+		if (pad_ident_sources(src, 1))
+		{
+			cmds[n] = PAD_ACT_IDENTIFY;
+			names[n++] = "Identify";
+		}
+	}
+
+	(void)o_ptr;
+	if (!n)
+	{
+		c_msg_print("You can't do anything with that.");
+		return;
+	}
+
+	choice = pad_pick(inventory_name[item], names, n);
+	if (choice < 0) return;
+
+	if (cmds[choice] == PAD_ACT_IDENTIFY)
+	{
+		pad_identify(item);
+		return;
+	}
 
 	/* Run the command with the item already chosen */
 	pad_preselect_item = item;
-	command_cmd = custom_command[pad_menu_cmds[evt.index]].m_catch;
-	cmd_custom((byte)pad_menu_cmds[evt.index]);
+	command_cmd = custom_command[cmds[choice]].m_catch;
+	cmd_custom((byte)cmds[choice]);
 	pad_preselect_item = PAD_NO_ITEM;
 }
