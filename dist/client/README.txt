@@ -24,10 +24,10 @@ MAngband client {VERSION} (our custom build)
    "MAngband Controller Guide" doc for what each button does.
    The keyboard keeps working alongside it.
 
-New in 2.1: hot lists. Tap RT, RB, D-pad left/right or LB + D-pad
-right to reuse your last attack spell, utility spell, potion, food or
-scroll; hold the button to pick from your pinned favourites. Menu
-actions now show their keyboard keys too. Details in the guide.
+New in 2.1: hot lists. Tap D-pad right for Phase Door (quick escape),
+D-pad left for your last potion, RT/RB for your last attack/utility
+spell, LB + D-pad left/right for food/scrolls; hold a button to pick
+from your pinned favourites. Menus show keyboard keys. See the guide.
 
 If the game says it can't connect: make sure you're on the same home
 network as the host, and that the host's server is running (version

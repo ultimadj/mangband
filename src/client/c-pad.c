@@ -54,7 +54,7 @@ static pad_binding pad_bind[] =
 	{ "lb_up",    PAD_DUP,    TRUE,  "A9",         "" },
 	{ "lb_down",  PAD_DDOWN,  TRUE,  "R",          "" },
 	{ "lb_left",  PAD_DLEFT,  TRUE,  "r9",         "" },
-	{ "lb_right", PAD_DRIGHT, TRUE,  "r1",         "" },	/* Was eat: see the food hot list */
+	{ "lb_right", PAD_DRIGHT, TRUE,  "E",          "" },
 };
 
 /* Held for the second layer: LB + stick runs, LB + D-pad more quick-slots */
@@ -979,13 +979,17 @@ void pad_item_menu(void)
  * Config, [Controller] section:
  *   hot_lists = 0         turn hot lists off (the old bindings come back)
  *   hot_hold = 220        ms to hold a button before its list shows
- *   hot_rt = 0 (etc.)     turn off one list: rt, rb, right, left, lb_right
- *   hot_right_cmd = E     item lists: the command that uses the items
- *   hot_right_spells = Hunger   item lists: spells also offered (names
+ *   hot_rt = 0 (etc.)     turn off one list: rt, rb, escape, left, food, lb_right
+ *   hot_food_cmd = E      item lists: the command that uses the items
+ *   hot_food_spells = Hunger   item lists: spells also offered (names
  *                         containing any of these comma-separated words)
+ *
+ * Layout: RT attack spells, RB utility spells, D-pad right escapes (Phase
+ * Door), D-pad left potions, LB + D-pad left food (over potions), LB +
+ * D-pad right scrolls. Word of Recall is the Phial on LB + D-pad up.
  */
 
-#define PAD_HOT_LISTS	5
+#define PAD_HOT_LISTS	6
 #define PAD_HOT_PINS	6
 #define PAD_HOT_ROWS	48
 
@@ -1013,6 +1017,8 @@ struct pad_hot_list
 	bool mod;       	/* Only with LB held (the modifier) */
 	char item_cmd;  	/* Item lists: command that uses the items; 0 = spell list */
 	char words[60]; 	/* Item lists: spells to offer in the browser */
+	char item_words[60];	/* Item lists: only items named with these ("" = all) */
+	cptr fallback;  	/* Keys a tap sends while nothing's been used yet ("" = browser) */
 	bool enabled;
 	pad_hot_entry recent;
 	pad_hot_entry pin[PAD_HOT_PINS];
@@ -1021,12 +1027,26 @@ struct pad_hot_list
 
 static pad_hot_list pad_hot[PAD_HOT_LISTS] =
 {
-	{ "rt",       "Attack spells",  PAD_RT,     FALSE, 0,   "" },
-	{ "rb",       "Utility spells", PAD_RB,     FALSE, 0,   "" },
-	{ "right",    "Food",           PAD_DRIGHT, FALSE, 'E', "Hunger" },
-	{ "left",     "Potions",        PAD_DLEFT,  FALSE, 'q', "Cure,Heal" },
-	{ "lb_right", "Scrolls",        PAD_DRIGHT, TRUE,  'r', "Phase,Teleport,Recall,Identify" },
+	{ "rt",       "Attack spells",  PAD_RT,     FALSE, 0,   "",          "", "" },
+	{ "rb",       "Utility spells", PAD_RB,     FALSE, 0,   "",          "", "" },
+	{ "food",     "Food",           PAD_DLEFT,  TRUE,  'E', "Hunger",    "", "E" },
+	{ "left",     "Potions",        PAD_DLEFT,  FALSE, 'q', "Cure,Heal", "", "q1" },
+	{ "lb_right", "Scrolls",        PAD_DRIGHT, TRUE,  'r', "Identify,Recall,Detect", "", "" },
+	{ "escape",   "Escapes",        PAD_DRIGHT, FALSE, 'r', "Phase,Teleport,Portal,Blink",
+	                                                        "Phase,Teleport,Deep Descent", "r1" },
 };
+
+/* Order of the lists in the sidebar summary */
+static const int pad_hot_strip_order[PAD_HOT_LISTS] = { 0, 1, 5, 3, 4, 2 };
+
+static bool pad_hot_words_match(cptr name, cptr words);
+
+/* Does list 'l' take the item in slot 'item'? (Escapes: only escape scrolls) */
+static bool pad_hot_item_fits(int l, int item)
+{
+	if (!pad_hot[l].item_words[0]) return TRUE;
+	return pad_hot_words_match(inventory_name[item], pad_hot[l].item_words);
+}
 
 int pad_hot_pin_list = -1;
 bool pad_auto_aim = FALSE;
@@ -1401,6 +1421,7 @@ void pad_hot_note(byte cmd, int item, int spell, bool aimed)
 	for (l = 0; l < PAD_HOT_LISTS; l++)
 	{
 		if (!pad_hot[l].item_cmd || pad_hot[l].item_cmd != cc_ptr->m_catch) continue;
+		if (!pad_hot_item_fits(l, item)) continue;
 		if (pad_hot_source >= 0 && pad_hot_source != l) continue;
 		if (!pad_hot_make_item(&e, cc_ptr->m_catch, item)) return;
 		pad_hot_set_recent(l, &e);
@@ -1553,6 +1574,7 @@ static int pad_hot_rows_browse(int l, pad_hot_row *rows)
 	for (i = 0; cmd >= 0 && i < INVEN_WIELD && n < PAD_HOT_ROWS - 1; i++)
 	{
 		if (!inventory[i].tval || !command_tester_okay(cmd, i)) continue;
+		if (!pad_hot_item_fits(l, i)) continue;
 		if (!pad_hot_make_item(&e, h->item_cmd, i)) continue;
 		for (j = 0; j < n; j++) if (pad_hot_same(&rows[j].e, &e)) break;
 		if (j < n) continue;
@@ -1790,10 +1812,12 @@ void pad_hot_command(char key)
 	}
 	pad_hot_ensure();
 
-	/* Tap: the most recent entry, or the browser if there's none */
+	/* Tap: the most recent entry; with none yet, the list's old quick-slot
+	 * (fallback, e.g. Phase Door) or else the browser */
 	if (key == PAD_KEY_HOTTAP)
 	{
 		if (pad_hot[l].recent.kind != HOT_NONE) pad_hot_use(l, &pad_hot[l].recent);
+		else if (pad_hot[l].fallback[0]) pad_keys(pad_hot[l].fallback);	/* e.g. the @r1 Phase Door */
 		else pad_hot_browse(l);
 		return;
 	}
@@ -1815,7 +1839,7 @@ void pad_hot_command(char key)
 /** Pinning from the item menu (Y) **/
 
 /* Short button names, for menu labels and the sidebar */
-static cptr pad_hot_btn_name[PAD_HOT_LISTS] = { "RT", "RB", "D>", "D<", "L>" };
+static cptr pad_hot_btn_name[PAD_HOT_LISTS] = { "RT", "RB", "L<", "D<", "L>", "D>" };
 
 /*
  * Add the hot-list actions for 'item' to an item menu: "Pin to/Unpin from"
@@ -1840,6 +1864,7 @@ static int pad_hot_item_actions(int item, int *cmds, cptr *names, int n, int max
 		{
 			cmd = pad_find_cmd(h->item_cmd);
 			if (cmd < 0 || !command_tester_okay(cmd, item)) continue;
+			if (!pad_hot_item_fits(l, item)) continue;
 			if (!pad_hot_make_item(&e, h->item_cmd, item)) continue;
 			strnfmt(labels[l], sizeof(labels[l]), "%s %s list (%s)",
 				(pad_hot_find_pin(l, &e) >= 0) ? "Unpin from" : "Pin to", h->title, pad_hot_btn_name[l]);
@@ -1905,7 +1930,7 @@ static bool pad_hot_strip_line(int l, char *buf, size_t len)
 void pad_hot_redraw_strip(bool force)
 {
 	char buf[40];
-	int l, row = PAD_STRIP_ROW;
+	int i, l, row = PAD_STRIP_ROW;
 
 	if (!pad_hot_enabled || !pad_used) return;
 	if (!force && !pad_hot_strip_dirty) return;
@@ -1915,9 +1940,10 @@ void pad_hot_redraw_strip(bool force)
 	if (row < section_icky_row) return;	/* A menu is over it */
 
 	pad_hot_ensure();
-	for (l = 0; l < PAD_HOT_LISTS; l++)
+	for (i = 0; i < PAD_HOT_LISTS; i++)
 	{
 		bool ok;
+		l = pad_hot_strip_order[i];
 		if (!pad_hot[l].enabled) continue;
 		ok = pad_hot_strip_line(l, buf, sizeof(buf));
 		Term_putstr(0, row++, PAD_STRIP_WID, ok ? TERM_WHITE : TERM_L_DARK, buf);

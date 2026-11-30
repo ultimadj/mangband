@@ -384,8 +384,12 @@ static void test_setup(void)
 	my_strcpy(pad_hot[2].words, "Hunger", sizeof(pad_hot[2].words));
 	pad_hot[3].item_cmd = 'q';
 	my_strcpy(pad_hot[3].words, "Cure,Heal", sizeof(pad_hot[3].words));
+	pad_hot[2].item_words[0] = pad_hot[3].item_words[0] = pad_hot[4].item_words[0] = '\0';
 	pad_hot[4].item_cmd = 'r';
-	my_strcpy(pad_hot[4].words, "Phase,Teleport,Recall,Identify", sizeof(pad_hot[4].words));
+	my_strcpy(pad_hot[4].words, "Identify,Recall,Detect", sizeof(pad_hot[4].words));
+	pad_hot[5].item_cmd = 'r';
+	my_strcpy(pad_hot[5].words, "Phase,Teleport,Portal,Blink", sizeof(pad_hot[5].words));
+	my_strcpy(pad_hot[5].item_words, "Phase,Teleport,Deep Descent", sizeof(pad_hot[5].item_words));
 	pad_hot_loaded = FALSE;
 	pad_hot_strip_dirty = TRUE;
 	pad_hot_pin_list = -1;
@@ -428,7 +432,7 @@ static void tap_rt_uses_most_recent_attack_spell(void)
 static void each_button_has_its_own_list(void)
 {
 	u32b buttons[4] = { PAD_RT, PAD_RB, PAD_DRIGHT, PAD_DLEFT };
-	int want[4] = { 0, 1, 2, 3 };
+	int want[4] = { 0, 1, 5, 3 };
 	int i;
 
 	for (i = 0; i < 4; i++)
@@ -441,8 +445,8 @@ static void each_button_has_its_own_list(void)
 	}
 	CHECK_STR(pad_hot[0].title, "Attack spells");
 	CHECK_STR(pad_hot[1].title, "Utility spells");
-	CHECK_STR(pad_hot[2].title, "Food");
-	CHECK_STR(pad_hot[3].title, "Potions");
+	CHECK_STR(pad_hot[5].title, "Escapes");	/* D-pad right: quick escape */
+	CHECK_STR(pad_hot[3].title, "Potions");	/* D-pad left */
 }
 
 /* Holding RT for 220ms shows the list; letting go uses the highlighted row */
@@ -520,9 +524,10 @@ static void lists_start_only_in_play(void)
 	CHECK_INT(pad_hot_state, HOT_IDLE);
 }
 
-/* LB + D-pad right is the scrolls list (tap and hold like the others);
- * LB + D-pad left still reads scroll slot 9 */
-static void lb_dpad_right_is_scrolls_list(void)
+/* #33: with LB, the D-pad's lists sit over their partners: LB + left is
+ * food (over potions), LB + right is scrolls (over escapes). Tap and hold
+ * work like the others. */
+static void lb_dpad_lists(void)
 {
 	frame(PAD_LB, 1000);
 	frame(PAD_LB | PAD_DRIGHT, 1050);
@@ -542,19 +547,21 @@ static void lb_dpad_right_is_scrolls_list(void)
 	keys_clear();
 	frame(PAD_LB, 3000);
 	frame(PAD_LB | PAD_DLEFT, 3050);
-	CHECK(keys_are("r9"));
-	CHECK_INT(pad_hot_state, HOT_IDLE);
-
-	/* Without LB, D-pad right is still the food list */
-	keys_clear();
-	frame(0, 3100);
-	frame(PAD_DRIGHT, 3200);
-	frame(0, 3250);
+	frame(PAD_LB, 3100);
 	CHECK(keys_are(K_TAP));
 	CHECK_INT(pad_hot_key_list, 2);
+	CHECK_STR(pad_hot[2].title, "Food");
+
+	/* Without LB, D-pad right is the escapes list */
+	keys_clear();
+	frame(0, 3200);
+	frame(PAD_DRIGHT, 3300);
+	frame(0, 3350);
+	CHECK(keys_are(K_TAP));
+	CHECK_INT(pad_hot_key_list, 5);
 }
 
-/* hot_lists = 0 brings the old buttons back */
+/* hot_lists = 0 brings back the buttons from before hot lists */
 static void hot_lists_can_be_turned_off(void)
 {
 	conf_set_string("Controller", "hot_lists", "0");
@@ -564,25 +571,115 @@ static void hot_lists_can_be_turned_off(void)
 	keys_clear();
 	frame(0, 1050);
 	frame(PAD_DRIGHT, 1100);
-	CHECK(keys_are("r1"));
+	CHECK(keys_are("r1"));	/* Phase Door */
 	keys_clear();
 	frame(0, 1150);
 	frame(PAD_DLEFT, 1200);
-	CHECK(keys_are("q1"));
+	CHECK(keys_are("q1"));	/* Healing potion */
 	keys_clear();
 	frame(PAD_LB, 1300);
 	frame(PAD_LB | PAD_DRIGHT, 1350);
-	CHECK(keys_are("r1"));	/* Scroll slot 1 again */
+	CHECK(keys_are("E"));	/* Eat */
+	keys_clear();
+	frame(PAD_LB, 1400);
+	frame(PAD_LB | PAD_DLEFT, 1450);
+	CHECK(keys_are("r9"));	/* Word of Recall scroll */
 }
 
-/* hot_lb_right = 0 gives LB + D-pad right back to scroll slot 1 */
+/* One LB list can be turned off: its old binding comes back */
 static void scrolls_list_can_be_turned_off(void)
 {
 	conf_set_string("Controller", "hot_lb_right", "0");
+	conf_set_string("Controller", "hot_food", "0");
 	pad_init();
 	frame(PAD_LB, 1000);
 	frame(PAD_LB | PAD_DRIGHT, 1050);
-	CHECK(keys_are("r1"));
+	CHECK(keys_are("E"));
+	keys_clear();
+	frame(PAD_LB, 1100);
+	frame(PAD_LB | PAD_DLEFT, 1150);
+	CHECK(keys_are("r9"));
+}
+
+/* #33: D-pad right is the quick escape: a tap reads Phase Door at once.
+ * Before anything's been used from it, that's the @r1 scroll, as before
+ * hot lists; after, the last escape used. */
+static void escapes_tap_reads_phase_door(void)
+{
+	give(3, TV_SCROLL, 5, 2, "a Scroll of Phase Door");
+	pad_hot_key_list = 5;
+	pad_hot_command(PAD_KEY_HOTTAP);
+	CHECK(keys_are("r1"));	/* Read @r1 */
+	CHECK_INT(ran.calls, 0);
+
+	pad_hot_note(CMD_READ, 3, -1, FALSE);	/* Read it once */
+	keys_clear();
+	pad_hot_command(PAD_KEY_HOTTAP);
+	CHECK(keys_are(""));
+	CHECK_INT(ran.calls, 1);
+	CHECK_INT(ran.cmd, CMD_READ);
+	CHECK_INT(ran.item, 3);
+}
+
+/* #33: the other D-pad lists fall back to their old buttons too: potions
+ * to @q1, food to "eat"; spell lists open the browser */
+static void taps_fall_back_to_old_buttons(void)
+{
+	pad_hot_key_list = 3;
+	pad_hot_command(PAD_KEY_HOTTAP);
+	CHECK(keys_are("q1"));
+	keys_clear();
+	pad_hot_key_list = 2;
+	pad_hot_command(PAD_KEY_HOTTAP);
+	CHECK(keys_are("E"));
+	keys_clear();
+	pad_hot_key_list = 4;	/* Scrolls: nothing to fall back to */
+	pad_hot_command(PAD_KEY_HOTTAP);
+	CHECK(keys_are(""));
+}
+
+/* #33: the escapes list only takes escape scrolls (Phase Door,
+ * Teleportation, Deep Descent) and escape spells; any scroll goes on the
+ * scrolls list */
+static void escapes_list_takes_only_escapes(void)
+{
+	pad_hot_row rows[PAD_HOT_ROWS];
+	int n;
+
+	give(0, TV_MAGIC_BOOK, 0, 1, "a Magic for Beginners");
+	give_spell(0, 0, "Magic Missile", 1, TRUE);
+	give_spell(0, 1, "Phase Door", 2, TRUE);
+	give(3, TV_SCROLL, 5, 2, "a Scroll of Phase Door");
+	give(4, TV_SCROLL, 9, 1, "a Scroll of Identify");
+	give(5, TV_SCROLL, 7, 1, "a Scroll of Teleportation");
+
+	n = pad_hot_rows_browse(5, rows);
+	CHECK_INT(n, 4);
+	CHECK_STR(rows[0].e.name, "Scroll of Phase Door");
+	CHECK_STR(rows[1].e.name, "Scroll of Teleportation");
+	CHECK_STR(rows[2].e.name, "Phase Door");	/* The spell */
+	CHECK(rows[3].more);
+
+	n = pad_hot_rows_browse(4, rows);	/* Scrolls: all three */
+	CHECK_INT(n, 4);
+
+	/* Reading Identify is recent for scrolls, not escapes */
+	pad_hot_note(CMD_READ, 4, -1, FALSE);
+	CHECK_STR(pad_hot[4].recent.name, "Scroll of Identify");
+	CHECK_INT(pad_hot[5].recent.kind, HOT_NONE);
+	pad_hot_note(CMD_READ, 3, -1, FALSE);
+	CHECK_STR(pad_hot[5].recent.name, "Scroll of Phase Door");
+
+	/* The item menu offers pinning to the lists that take it */
+	/* (Read, Identify — there's an Identify scroll — then pinning, Kill) */
+	chosen_item = 4;
+	pad_item_menu();
+	CHECK_STR(menu_names[2], "Pin to Scrolls list (L>)");
+	CHECK_STR(menu_names[3], "Kill (destroy)");
+	chosen_item = 3;
+	pad_item_menu();
+	CHECK_STR(menu_names[2], "Pin to Scrolls list (L>)");
+	CHECK_STR(menu_names[3], "Pin to Escapes list (D>)");
 }
 
 /* One list can be turned off on its own */
@@ -792,7 +889,7 @@ static void pins_are_saved_per_character(void)
 	pad_hot_note(CMD_EAT, 1, -1, FALSE);
 	CHECK(conf_saves > 0);
 	CHECK_STR(conf_get_string("Hotlist-Tester", "rt1", ""), "S 90 0 0 109 Magic Missile");
-	CHECK_STR(conf_get_string("Hotlist-Tester", "right_last", ""), "I 80 35 0 69 Ration of Food");
+	CHECK_STR(conf_get_string("Hotlist-Tester", "food_last", ""), "I 80 35 0 69 Ration of Food");
 
 	/* Forget, then load again */
 	WIPE(&pad_hot[HOT_RT].pin[0], pad_hot_entry);
@@ -1216,9 +1313,10 @@ static void sidebar_shows_what_taps_use(void)
 	pad_hot_redraw_strip(TRUE);
 	CHECK_STR(screen_rows[24], "RT Magic Mis");
 	CHECK_STR(screen_rows[25], "RB -        ");
-	CHECK_STR(screen_rows[26], "D> Ration of");
-	CHECK_STR(screen_rows[27], "D< -        ");
-	CHECK_STR(screen_rows[28], "L> -        ");
+	CHECK_STR(screen_rows[26], "D> -        ");	/* Escapes */
+	CHECK_STR(screen_rows[27], "D< -        ");	/* Potions */
+	CHECK_STR(screen_rows[28], "L> -        ");	/* Scrolls */
+	CHECK_STR(screen_rows[29], "L< Ration of");	/* Food */
 	CHECK_INT(screen_attr[24], TERM_WHITE);
 
 	/* Unusable: greyed */
@@ -1469,7 +1567,7 @@ static void item_menu_offers_pinning(void)
 	pad_item_menu();
 	CHECK_INT(menu_count, 3);
 	CHECK_STR(menu_names[0], "Eat");
-	CHECK_STR(menu_names[1], "Pin to Food list (D>)");
+	CHECK_STR(menu_names[1], "Pin to Food list (L<)");
 	CHECK_STR(menu_names[2], "Kill (destroy)");
 	CHECK_STR(menu_keys, "E+k");
 
@@ -1566,8 +1664,11 @@ int main(void)
 	RUN(nothing_else_happens_while_deciding);
 	RUN(held_dpad_does_not_steer_browser);
 	RUN(lists_start_only_in_play);
-	RUN(lb_dpad_right_is_scrolls_list);
+	RUN(lb_dpad_lists);
 	RUN(scrolls_list_can_be_turned_off);
+	RUN(escapes_tap_reads_phase_door);
+	RUN(taps_fall_back_to_old_buttons);
+	RUN(escapes_list_takes_only_escapes);
 	RUN(hot_lists_can_be_turned_off);
 	RUN(one_list_can_be_turned_off);
 	RUN(release_after_list_closed_does_nothing);
