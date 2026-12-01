@@ -1861,7 +1861,7 @@ static errr rd_mule(player_type *p_ptr)
 	if (value_exists("kind"))
 	{
 		if (!read_int("kind", &tmp)) return (-1);
-		p_ptr->mule_kind = (tmp >= MULE_NONE && tmp <= MULE_ASSISTANT) ? tmp : MULE_NONE;
+		p_ptr->mule_kind = (tmp >= MULE_NONE && tmp <= MULE_ARCANE) ? tmp : MULE_NONE;
 	}
 	else p_ptr->mule_kind = MULE_BASIC;
 
@@ -1895,7 +1895,7 @@ static errr rd_mule(player_type *p_ptr)
 		if (!rd_item(&forge)) return (-1);
 		if (slot < 0 || slot >= MULE_PACK || !forge.k_idx) continue;
 		p_ptr->mule_inven[slot] = forge;
-		p_ptr->mule_order[slot] = (tmp >= MULE_SELL && tmp <= MULE_KEEP) ? tmp : MULE_KEEP;
+		p_ptr->mule_order[slot] = (tmp >= MULE_SELL && tmp <= MULE_STOCK) ? tmp : MULE_KEEP;
 	}
 
 	if (!read_int("wants", &n)) return (-1);
@@ -1919,6 +1919,31 @@ static errr rd_mule(player_type *p_ptr)
 		if (i >= MULE_LEDGER) continue;
 		my_strcpy(p_ptr->mule_ledger[i], buf, sizeof(p_ptr->mule_ledger[i]));
 		p_ptr->mule_ledger_n = i + 1;
+	}
+
+	/* Budgets and supplies (2.1.8; older saves have none) */
+	if (value_exists("pouch_target"))
+	{
+		if (!read_int("pouch_target", &tmp)) return (-1);
+		p_ptr->mule_pouch_target = MAX(tmp, 0);
+	}
+	for (i = 0; i < MULE_KEEPS; i++)
+	{
+		char name[20];
+		strnfmt(name, sizeof(name), "keep_%d", i);
+		if (!value_exists(name)) break;
+		if (!read_int(name, &tmp)) return (-1);
+		p_ptr->mule_keep[i] = (tmp > 0 && tmp <= MULE_KEEP_MAX) ? tmp : 0;
+	}
+	if (value_exists("leaving"))
+	{
+		if (!read_int("leaving", &tmp)) return (-1);
+		p_ptr->mule_leaving = tmp ? TRUE : FALSE;
+	}
+	if (value_exists("recall"))
+	{
+		if (!read_int("recall", &tmp)) return (-1);
+		p_ptr->mule_recall = tmp ? TRUE : FALSE;
 	}
 
 	if (!end_section_read("mule")) return (-1);

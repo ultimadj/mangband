@@ -2132,6 +2132,7 @@ void set_server_option(const char * option, char * value)
 	else if (!strcmp(option,"MULE_PRICE_SMART")) cfg_mule_price[MULE_SMART] = atoi(value);
 	else if (!strcmp(option,"MULE_PRICE_FAST")) cfg_mule_price[MULE_FAST] = atoi(value);
 	else if (!strcmp(option,"MULE_PRICE_ASSISTANT")) cfg_mule_price[MULE_ASSISTANT] = atoi(value);
+	else if (!strcmp(option,"MULE_PRICE_ARCANE")) cfg_mule_price[MULE_ARCANE] = atoi(value);
 	else if (!strcmp(option,"FPS"))
 	{
 		cfg_fps = atoi(value);

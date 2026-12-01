@@ -225,6 +225,10 @@ try {
         $kBuy = "$([char]12)/4"     # Ctrl-L: buy or trade up
         $kSend = "$([char]20)/0"    # Ctrl-T: send to town
         $kPouch = "$([char]2)/4"    # Ctrl-B: gold into the pouch
+        $kKeepId = "$([char]25)/4"   # Ctrl-Y: Identify scrolls to keep
+        $kKeepFood = "$([char]14)/4" # Ctrl-N: rations to keep
+        $kTarget = "$([char]1)/4"    # Ctrl-A: pouch target
+        $kTakeSup = "$([char]23)/0"  # Ctrl-W: take ammo and food
         $results = @{}
         try {
             $m = Connect-Mang $port
@@ -259,6 +263,8 @@ try {
             $null = Invoke-MangCommand $m $ids['O/9'] ([byte[]]@(0) + (U32 1))
             $t = Invoke-MangCommand $m $ids[$kSend] $null 4000
             $results.sold = ($t -match 'Your basic mule is back with [1-9][0-9]* gold \(sold 1\); you now have [0-9]+ gold')
+            $gold = 0
+            if ($t -match 'you now have ([0-9]+) gold') { $gold = [int]$Matches[1] }
             # (The full status is a scrolling page; the message is the summary)
             $t = Invoke-MangCommand $m $ids['W/0'] $null
             $results.ledger = ($t -match 'Your basic mule is with you\. Pouch: 0 gold\. Floor price: 1 gold\.')
@@ -266,6 +272,31 @@ try {
             # Taking gold from an empty pouch says what the pouch is for
             $t = Invoke-MangCommand $m $ids['N/4'] (U32 10)
             $results.emptypouch = ($t -match "pouch is empty.+sales are paid to you when it returns")
+
+            # Supplies (#46, #47): a basic mule won't keep Identify scrolls,
+            # but keeps rations: sent with nothing else to do, it buys them
+            # in town (here from the pouch), and you take them from it
+            $t = Invoke-MangCommand $m $ids[$kKeepId] (U32 20)
+            $results.keepid = ($t -match 'Only a smart mule or an assistant reads Identify scrolls')
+            $t = Invoke-MangCommand $m $ids[$kKeepFood] (U32 2)
+            $results.keepfood = ($t -match 'Your mule will keep 2 rations')
+            # (Starting gold is random: fund the pouch with what there is;
+            # two rations cost a few gold)
+            if ($gold -ge 12) {
+                $null = Invoke-MangCommand $m $ids[$kPouch] (U32 ([Math]::Min($gold, 40)))
+                $t = Invoke-MangCommand $m $ids[$kSend] $null 4000
+                $results.restock = ($t -match 'Your basic mule is back with 0 gold \(sold 0\)')
+                $t = Invoke-MangCommand $m $ids[$kTakeSup] $null
+                $results.takesup = ($t -match 'You take 2 Rations of Food from your mule')
+            } else {
+                Write-Host "  (only $gold gold: skipping the restock trip)"
+                $results.restock = $true; $results.takesup = $true
+            }
+            $t = Invoke-MangCommand $m $ids[$kKeepFood] (U32 999)
+            $results.keepnone = ($t -match 'Your mule won''t keep rations')
+            $null = Invoke-MangCommand $m $ids['N/4'] (U32 999)
+            $t = Invoke-MangCommand $m $ids[$kTarget] (U32 4000)
+            $results.target = ($t -match 'top its pouch up to 4000 gold')
 
             # Settings that should survive a restart
             $t = Invoke-MangCommand $m $ids[$kPouch] (U32 5)
@@ -288,15 +319,21 @@ try {
         Check $results.pouch 'gold can go in the pouch'
         Check $results.emptypouch 'taking gold from an empty pouch explains sales are paid on return'
         Check $results.want 'the shopping list takes entries'
+        Check $results.keepid 'a basic mule won''t keep Identify scrolls (it can''t read them)'
+        Check $results.keepfood 'the mule can be told how many rations to keep'
+        Check $results.restock 'sent just to restock, it buys the rations in town and comes back'
+        Check $results.takesup 'you take its ammo and food from it'
+        Check $results.keepnone '999 stops it keeping a supply'
+        Check $results.target 'a pouch target can be set'
 
         # The mule is saved with the character (about 15 s after leaving)
         $saved = $false
         for ($i = 0; $i -lt 40 -and -not $saved; $i++) {
             Start-Sleep -Milliseconds 1000
             $saved = [bool](Get-ChildItem (Join-Path $work 'smoke-save') -File -ErrorAction SilentlyContinue |
-                Where-Object { (Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue) -match '<mule>[\s\S]*floor = 1' })
+                Where-Object { (Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue) -match '<mule>[\s\S]*floor = 1[\s\S]*pouch_target = 4000' })
         }
-        Check $saved 'the mule is written to the save file'
+        Check $saved 'the mule is written to the save file (with its pouch target)'
 
         # ...and read back after a restart
         if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }

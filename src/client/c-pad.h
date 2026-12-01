@@ -150,6 +150,7 @@ extern bool pad_hot_spell_pinned(int book, int spell);
 /* A command was sent (cmd_custom): remember it as a list's most recent
  * entry. 'spell' is -1 for item commands. */
 extern void pad_hot_note(byte cmd, int item, int spell, bool aimed);
+extern bool pad_spell_attacks(cptr info);
 
 /* Hot-list casts aim at the closest monster without asking (c_get_dir) */
 extern bool pad_auto_aim;

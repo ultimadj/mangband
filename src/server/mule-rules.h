@@ -14,9 +14,10 @@
 /*** Kinds of mule ***/
 
 /* What each kind can do */
-static bool mule_can_identify(int kind) { return (kind == MULE_SMART || kind == MULE_ASSISTANT); }
-static bool mule_is_fast(int kind)      { return (kind == MULE_FAST || kind == MULE_ASSISTANT); }
-static bool mule_can_loot(int kind)     { return (kind == MULE_ASSISTANT); }
+static bool mule_can_identify(int kind) { return (kind == MULE_SMART || kind == MULE_ASSISTANT || kind == MULE_ARCANE); }
+static bool mule_is_fast(int kind)      { return (kind == MULE_FAST || kind == MULE_ASSISTANT || kind == MULE_ARCANE); }
+static bool mule_can_loot(int kind)     { return (kind == MULE_ASSISTANT || kind == MULE_ARCANE); }
+static bool mule_by_recall(int kind)    { return (kind == MULE_ARCANE); }
 
 static cptr mule_kind_name(int kind)
 {
@@ -26,6 +27,7 @@ static cptr mule_kind_name(int kind)
 		case MULE_SMART: return "smart mule";
 		case MULE_FAST: return "fast mule";
 		case MULE_ASSISTANT: return "assistant";
+		case MULE_ARCANE: return "arcane assistant";
 	}
 	return "mule";
 }
@@ -35,8 +37,8 @@ static cptr mule_kind_name(int kind)
  * allowed (no such mule, or not a step up in price). */
 static s32b mule_trade_cost(int have, int want, const s32b *prices)
 {
-	if (want < MULE_BASIC || want > MULE_ASSISTANT) return -1;
-	if (have < MULE_BASIC || have > MULE_ASSISTANT) return prices[want];
+	if (want < MULE_BASIC || want > MULE_ARCANE) return -1;
+	if (have < MULE_BASIC || have > MULE_ARCANE) return prices[want];
 	if (prices[want] <= prices[have]) return -1;
 	return prices[want] - prices[have];
 }
@@ -44,7 +46,8 @@ static s32b mule_trade_cost(int have, int want, const s32b *prices)
 /*
  * The "Buy a mule" prompt the client shows as a menu: a title, then one
  * option per kind with its price, separated by '|' (the client sends the
- * number of the option chosen, 1-4). Built from the configured prices.
+ * number of the option chosen, 1-5). Built from the configured prices,
+ * and short enough for a command prompt (MSG_LEN).
  */
 static void mule_buy_prompt(char *buf, size_t len, const s32b *prices)
 {
@@ -53,15 +56,73 @@ static void mule_buy_prompt(char *buf, size_t len, const s32b *prices)
 		"|Basic mule: sells (%ld gold)"
 		"|Smart mule: also identifies (%ld gold)"
 		"|Fast mule: half the travel time (%ld gold)"
-		"|Assistant: smart, fast, picks things up (%ld gold)",
+		"|Assistant: smart, fast, picks up loot (%ld gold)"
+		"|Arcane assistant: travels by Recall (%ld gold)",
 		(long)prices[MULE_BASIC], (long)prices[MULE_SMART],
-		(long)prices[MULE_FAST], (long)prices[MULE_ASSISTANT]);
+		(long)prices[MULE_FAST], (long)prices[MULE_ASSISTANT],
+		(long)prices[MULE_ARCANE]);
 }
 
-/* An assistant sets off by itself once its pack is nearly full */
+/* An assistant sets off by itself once its pack is nearly full (when
+ * nothing it has seen beats what it carries) */
 static bool mule_heads_off(int kind, int used)
 {
 	return (mule_can_loot(kind) && used >= MULE_PACK - 2);
+}
+
+/* Seconds between an assistant's pickups (3, scaled like trip times) */
+static int mule_pickup_secs(int scale)
+{
+	return (3 * scale) / 100;
+}
+
+/* Worth swapping: a seen item is worth more than the cheapest it carries */
+static bool mule_worth_swap(s32b seen_value, s32b cheapest_value)
+{
+	return (seen_value > cheapest_value);
+}
+
+/* "Great": as good as or better than what you wear in that slot (by the
+ * game's worth of each), or the slot is empty. Great items go to you. */
+static bool mule_is_upgrade(s32b value, s32b worn_value, bool wearing)
+{
+	return (!wearing || value >= worn_value);
+}
+
+/* Does this trip go by Word of Recall? An arcane assistant with two
+ * scrolls' worth (there and back) in its pouch; otherwise it walks. */
+static bool mule_recall_trip(int kind, s32b pouch, s32b scroll_price)
+{
+	return (mule_by_recall(kind) && scroll_price >= 0 && pouch >= 2 * scroll_price);
+}
+
+/* How many of a supply to buy: up to the count it keeps */
+static int mule_stock_need(int keep, int have)
+{
+	return (keep > have) ? keep - have : 0;
+}
+
+/* Pay 'cost' from the trip's takings first, then the pouch. FALSE (and
+ * nothing paid) if both together can't cover it. */
+static bool mule_spend(s32b cost, s32b *earned, s32b *pouch)
+{
+	s32b from_earned;
+	if (cost < 0 || cost > *earned + *pouch) return FALSE;
+	from_earned = (cost < *earned) ? cost : *earned;
+	*earned -= from_earned;
+	*pouch -= cost - from_earned;
+	return TRUE;
+}
+
+/* Leaving town: top the pouch up to 'target' from the takings (what's
+ * left is paid to you). A pouch above the target is left alone. */
+static void mule_top_up(s32b *earned, s32b *pouch, s32b target)
+{
+	s32b room = target - *pouch;
+	if (target <= 0 || room <= 0) return;
+	if (room > *earned) room = *earned;
+	*pouch += room;
+	*earned -= room;
 }
 
 /* One way between depth 'depth' and town: base + per_level per level,

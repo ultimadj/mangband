@@ -1681,6 +1681,11 @@ struct player_type
 	mule_want mule_wants[MULE_WANTS];	/* Black market shopping list */
 	char mule_ledger[MULE_LEDGER][160];	/* What happened on the last trip */
 	byte mule_ledger_n;
+	s32b mule_pouch_target;	/* Top the pouch up to this from sales (0 = off) */
+	s16b mule_keep[MULE_KEEPS];	/* Supplies to keep: Identify scrolls, ammo, food */
+	byte mule_loot_wait;		/* Seconds to its next pickup */
+	bool mule_leaving;		/* Sent off: collecting, then going */
+	bool mule_recall;		/* This trip is by Word of Recall */
 };
 
 

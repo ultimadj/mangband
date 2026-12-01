@@ -2526,20 +2526,29 @@ void store_mule_sold(player_type *p_ptr, int st, object_type *o_ptr)
 	if (store_carry(st, &sold) >= 0) refresh_store(st, 0, TRUE, TRUE, FALSE, "");
 }
 
+/* What store 'st' would charge you for one plain item of a kind (the
+ * mule's supplies: Identify and Recall scrolls, ammo, food), or -1 */
+s32b store_mule_price(player_type *p_ptr, int st, int tval, int sval)
+{
+	owner_type *ot_ptr;
+	object_type item;
+	int old = p_ptr->store_num, k_idx = lookup_kind(tval, sval);
+	s32b price;
+
+	if (st < 0 || st >= MULE_STORES || !k_idx) return -1;
+	ot_ptr = &b_info[(st * z_info->b_max) + store[st].owner];
+	object_prep(&item, k_idx);
+	object_known(&item);
+	p_ptr->store_num = st;
+	price = price_item(p_ptr, &item, ot_ptr->min_inflate, FALSE);
+	p_ptr->store_num = old;
+	return price;
+}
+
 /* What the Alchemist would charge you for a Scroll of Identify */
 s32b store_identify_fee(player_type *p_ptr)
 {
-	owner_type *ot_ptr = &b_info[(STORE_ALCHEMIST * z_info->b_max) + store[STORE_ALCHEMIST].owner];
-	object_type scroll;
-	int old = p_ptr->store_num;
-	s32b price;
-
-	object_prep(&scroll, lookup_kind(TV_SCROLL, SV_SCROLL_IDENTIFY));
-	object_known(&scroll);
-	p_ptr->store_num = STORE_ALCHEMIST;
-	price = price_item(p_ptr, &scroll, ot_ptr->min_inflate, FALSE);
-	p_ptr->store_num = old;
-	return price;
+	return store_mule_price(p_ptr, STORE_ALCHEMIST, TV_SCROLL, SV_SCROLL_IDENTIFY);
 }
 
 /* How many kinds of thing the black market has */

@@ -854,6 +854,15 @@ static void wr_mule(player_type *p_ptr)
 
 	write_int("ledger", p_ptr->mule_ledger_n);
 	for (i = 0; i < p_ptr->mule_ledger_n; i++) write_str("line", p_ptr->mule_ledger[i]);
+	write_int("pouch_target", p_ptr->mule_pouch_target);
+	for (i = 0; i < MULE_KEEPS; i++)
+	{
+		char name[20];
+		strnfmt(name, sizeof(name), "keep_%d", i);
+		write_int(name, p_ptr->mule_keep[i]);
+	}
+	write_int("leaving", p_ptr->mule_leaving ? 1 : 0);
+	write_int("recall", p_ptr->mule_recall ? 1 : 0);
 	end_section("mule");
 }
 

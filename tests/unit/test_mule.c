@@ -103,7 +103,7 @@ static void shopping_list_matches(void)
  * trading up costs the difference, and there's no trading down */
 static void mule_prices_and_trading_up(void)
 {
-	s32b prices[5] = { 0, 100, 500, 1000, 2000 };
+	s32b prices[MULE_KINDS] = { 0, 100, 500, 1000, 2000, 4000 };
 
 	CHECK_INT(mule_trade_cost(MULE_NONE, MULE_BASIC, prices), 100);
 	CHECK_INT(mule_trade_cost(MULE_NONE, MULE_SMART, prices), 500);
@@ -115,7 +115,7 @@ static void mule_prices_and_trading_up(void)
 	CHECK_INT(mule_trade_cost(MULE_FAST, MULE_SMART, prices), -1);	/* Cheaper */
 	CHECK_INT(mule_trade_cost(MULE_BASIC, MULE_BASIC, prices), -1);	/* Same */
 	CHECK_INT(mule_trade_cost(MULE_ASSISTANT, MULE_ASSISTANT, prices), -1);
-	CHECK_INT(mule_trade_cost(MULE_NONE, 5, prices), -1);	/* No such mule */
+	CHECK_INT(mule_trade_cost(MULE_NONE, 6, prices), -1);	/* No such mule */
 	CHECK_INT(mule_trade_cost(MULE_NONE, MULE_NONE, prices), -1);
 }
 
@@ -160,14 +160,14 @@ static void assistant_heads_off_when_nearly_full(void)
  * (the client shows options split at '|') */
 static void buy_prompt_is_a_priced_menu(void)
 {
-	s32b prices[5] = { 0, 100, 500, 1000, 2000 };
+	s32b prices[MULE_KINDS] = { 0, 100, 500, 1000, 2000, 4000 };
 	char buf[MSG_LEN];
 	int bars = 0;
 	cptr p;
 
 	mule_buy_prompt(buf, sizeof(buf), prices);
 	for (p = buf; *p; p++) if (*p == '|') bars++;
-	CHECK_INT(bars, 4);
+	CHECK_INT(bars, 5);
 	CHECK(!strncmp(buf, "Buy which mule?|", 16));
 	CHECK(strstr(buf, "|Basic mule: sells (100 gold)") != NULL);
 	CHECK(strstr(buf, "|Smart mule: also identifies (500 gold)") != NULL);
@@ -175,13 +175,130 @@ static void buy_prompt_is_a_priced_menu(void)
 	CHECK(strstr(buf, "(2000 gold)") != NULL);
 	CHECK(strlen(buf) < MSG_LEN - 1);
 
+	CHECK(strstr(buf, "|Arcane assistant: travels by Recall (4000 gold)") != NULL);
+
 	prices[MULE_SMART] = 750;	/* Follows the config */
 	mule_buy_prompt(buf, sizeof(buf), prices);
 	CHECK(strstr(buf, "(750 gold)") != NULL);
 }
 
+/* #49: the arcane assistant costs 4,000 (2,000 more than an assistant),
+ * does all an assistant does, and travels by Word of Recall */
+static void arcane_assistant(void)
+{
+	s32b prices[MULE_KINDS] = { 0, 100, 500, 1000, 2000, 4000 };
+
+	CHECK_INT(mule_trade_cost(MULE_NONE, MULE_ARCANE, prices), 4000);
+	CHECK_INT(mule_trade_cost(MULE_ASSISTANT, MULE_ARCANE, prices), 2000);
+	CHECK_INT(mule_trade_cost(MULE_ARCANE, MULE_ASSISTANT, prices), -1);
+	CHECK_INT(mule_trade_cost(MULE_NONE, 6, prices), -1);
+	CHECK(mule_can_identify(MULE_ARCANE));
+	CHECK(mule_is_fast(MULE_ARCANE));
+	CHECK(mule_can_loot(MULE_ARCANE));
+	CHECK(mule_by_recall(MULE_ARCANE));
+	CHECK(!mule_by_recall(MULE_ASSISTANT));
+	CHECK_STR(mule_kind_name(MULE_ARCANE), "arcane assistant");
+}
+
+/* #49: it goes by Recall when the pouch pays for two scrolls (there and
+ * back); otherwise it walks, ambushes and all */
+static void arcane_recall_needs_two_scrolls(void)
+{
+	CHECK(mule_recall_trip(MULE_ARCANE, 300, 150));
+	CHECK(mule_recall_trip(MULE_ARCANE, 1000, 150));
+	CHECK(!mule_recall_trip(MULE_ARCANE, 299, 150));
+	CHECK(!mule_recall_trip(MULE_ARCANE, 1000, -1));	/* No price */
+	CHECK(!mule_recall_trip(MULE_ASSISTANT, 1000, 150));
+}
+
+/* #45: an assistant picks up one seen item every 3 seconds (scaled like
+ * trip times; the smoke test runs at scale 0) */
+static void pickup_every_three_seconds(void)
+{
+	CHECK_INT(mule_pickup_secs(100), 3);
+	CHECK_INT(mule_pickup_secs(200), 6);
+	CHECK_INT(mule_pickup_secs(0), 0);
+}
+
+/* #48: full, it swaps its cheapest thing for a seen item worth more (the
+ * excellent sword for the pebbles), never for one worth the same or less */
+static void swaps_only_for_something_better(void)
+{
+	CHECK(mule_worth_swap(5000, 2));
+	CHECK(!mule_worth_swap(2, 2));
+	CHECK(!mule_worth_swap(1, 2));
+}
+
+/* #45: "great" = as good as or better than what you wear in that slot, or
+ * the slot is empty: it goes to you */
+static void great_means_as_good_as_what_you_wear(void)
+{
+	CHECK(mule_is_upgrade(500, 300, TRUE));
+	CHECK(mule_is_upgrade(300, 300, TRUE));	/* Equal counts */
+	CHECK(!mule_is_upgrade(299, 300, TRUE));
+	CHECK(mule_is_upgrade(10, 0, FALSE));	/* Nothing worn there */
+}
+
+/* #46, #47: it buys supplies up to the count it keeps */
+static void supplies_restock_to_the_count(void)
+{
+	CHECK_INT(mule_stock_need(20, 0), 20);
+	CHECK_INT(mule_stock_need(20, 13), 7);
+	CHECK_INT(mule_stock_need(20, 20), 0);
+	CHECK_INT(mule_stock_need(20, 25), 0);
+	CHECK_INT(mule_stock_need(0, 5), 0);	/* None kept */
+}
+
+/* #46: supplies are paid from the trip's takings first, then the pouch;
+ * nothing is paid if both together fall short */
+static void supplies_paid_from_takings_then_pouch(void)
+{
+	s32b earned = 500, pouch = 1000;
+	CHECK(mule_spend(300, &earned, &pouch));
+	CHECK_INT(earned, 200);
+	CHECK_INT(pouch, 1000);
+	CHECK(mule_spend(700, &earned, &pouch));
+	CHECK_INT(earned, 0);
+	CHECK_INT(pouch, 500);
+	CHECK(!mule_spend(501, &earned, &pouch));
+	CHECK_INT(pouch, 500);
+}
+
+/* #46: leaving town, the takings top the pouch up to the target (e.g.
+ * 4,000); you get the rest. No target, or a pouch above it: all yours. */
+static void pouch_target_comes_before_your_share(void)
+{
+	s32b earned = 3000, pouch = 2500;
+	mule_top_up(&earned, &pouch, 4000);
+	CHECK_INT(pouch, 4000);
+	CHECK_INT(earned, 1500);	/* Paid to you */
+
+	earned = 1000; pouch = 0;
+	mule_top_up(&earned, &pouch, 4000);
+	CHECK_INT(pouch, 1000);
+	CHECK_INT(earned, 0);
+
+	earned = 1000; pouch = 5000;
+	mule_top_up(&earned, &pouch, 4000);
+	CHECK_INT(pouch, 5000);
+	CHECK_INT(earned, 1000);
+
+	earned = 1000; pouch = 0;
+	mule_top_up(&earned, &pouch, 0);	/* Off */
+	CHECK_INT(pouch, 0);
+	CHECK_INT(earned, 1000);
+}
+
 int main(void)
 {
+	RUN(arcane_assistant);
+	RUN(arcane_recall_needs_two_scrolls);
+	RUN(pickup_every_three_seconds);
+	RUN(swaps_only_for_something_better);
+	RUN(great_means_as_good_as_what_you_wear);
+	RUN(supplies_restock_to_the_count);
+	RUN(supplies_paid_from_takings_then_pouch);
+	RUN(pouch_target_comes_before_your_share);
 	RUN(buy_prompt_is_a_priced_menu);
 	RUN(mule_prices_and_trading_up);
 	RUN(mule_kinds_abilities);

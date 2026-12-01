@@ -36,7 +36,7 @@
  * this for each release. The protocol and data files use MAJOR.MINOR.PATCH
  * (see CLIENT_VERSION and SERVER_VERSION), which only change with them.
  */
-#define MANGBAND_BUILD	7
+#define MANGBAND_BUILD	8
 
 /*
  * Define the maximum number of columns to use in many things
@@ -391,11 +391,21 @@
 #define MULE_SMART  	2	/* Sells, and identifies first */
 #define MULE_FAST   	3	/* Sells, travels in half the time */
 #define MULE_ASSISTANT	4	/* Smart and fast, picks things up, goes when full */
+#define MULE_ARCANE 	5	/* An assistant that travels by Word of Recall */
+#define MULE_KINDS  	6	/* Size of price tables (MULE_NONE .. MULE_ARCANE) */
 
 /* What to do with each item it carries */
 #define MULE_SELL   	0	/* Sell to the best-paying store */
 #define MULE_IDENTIFY	1	/* Pay to identify it, then sell */
 #define MULE_KEEP   	2	/* Bring it back to you (bought, too good, ...) */
+#define MULE_STOCK  	3	/* Its supplies (Identify scrolls, ammo, food) */
+
+/* Supplies it keeps topped up (see mule_keep in player_type) */
+#define MULE_KEEP_IDENTIFY	0
+#define MULE_KEEP_AMMO	1
+#define MULE_KEEP_FOOD	2
+#define MULE_KEEPS  	3
+#define MULE_KEEP_MAX	99	/* Most of each it keeps */
 
 #define COMMAND_TEST_ALIVE	0x00000001	/* Test if player is alive */
 #define COMMAND_TEST_DEAD	0x00000002	/* Test if player is dead */

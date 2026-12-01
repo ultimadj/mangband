@@ -1117,6 +1117,49 @@ static void using_a_spell_casts_it_with_auto_aim(void)
 	CHECK_INT(pad_hot_source, -1);
 }
 
+/* #44: an aimed spell that doesn't hurt (Stone to Mud) asks for the
+ * direction even from a list; attack spells still auto-aim */
+static void utility_spells_ask_for_a_direction(void)
+{
+	pad_hot_entry e;
+	give_mage_kit();
+	give_spell(0, 4, "Stone to Mud", 5, TRUE);
+	pad_hot_make_spell(&e, 0, 4);
+	pad_hot_use(HOT_RB, &e);
+	CHECK_INT(ran.calls, 1);
+	CHECK_INT(ran.spell, 4);
+	CHECK(!ran.auto_aim);
+
+	pad_hot_make_spell(&e, 0, 0);	/* Magic Missile */
+	pad_hot_use(HOT_RB, &e);
+	CHECK(ran.auto_aim);
+}
+
+/* #43: which aimed spells attack, from the spell list line. Casting one of
+ * the others outside the lists files it under utility (RB), not attack
+ * (RT), and it doesn't become the spell cast again (c-cmd.c) */
+static void utility_spells_are_not_attacks(void)
+{
+	give_spell(0, 0, "Magic Missile", 1, TRUE);
+	CHECK(pad_spell_attacks(spell_info[0][0]));
+	CHECK(pad_spell_attacks("  b) Lightning Bolt              5    6  25%"));
+	CHECK(pad_spell_attacks("  c) Orb of Draining             9    7  25%"));
+	CHECK(!pad_spell_attacks("  d) Stone to Mud               10    5  25%"));
+	CHECK(!pad_spell_attacks("  e) Teleport Other             20   12  25%"));
+	CHECK(!pad_spell_attacks("  f) Spear of Light             15    6  25%"));
+	CHECK(!pad_spell_attacks("  g) Confuse Monster             5    3  25%"));
+	CHECK(!pad_spell_attacks("  h) Sleep Monster               5    3  25%"));
+	CHECK(!pad_spell_attacks(""));
+
+	/* As c-cmd.c reports a free cast: Stone to Mud goes to RB's recent */
+	give_mage_kit();
+	give_spell(0, 4, "Stone to Mud", 5, TRUE);
+	pad_hot_note(CMD_CAST, 0, 0, pad_spell_attacks(spell_info[0][0]));
+	pad_hot_note(CMD_CAST, 0, 4, pad_spell_attacks(spell_info[0][4]));
+	CHECK_INT(pad_hot[HOT_RT].recent.spell, 0);	/* Still Magic Missile */
+	CHECK_INT(pad_hot[HOT_RB].recent.spell, 4);
+}
+
 /* A spell cast on an ally still asks which ally */
 static void spell_on_ally_still_asks(void)
 {
@@ -1895,6 +1938,8 @@ int main(void)
 
 	/* Using entries */
 	RUN(using_a_spell_casts_it_with_auto_aim);
+	RUN(utility_spells_ask_for_a_direction);
+	RUN(utility_spells_are_not_attacks);
 	RUN(spell_on_ally_still_asks);
 	RUN(unusable_spell_says_why);
 	RUN(using_an_item_finds_it);

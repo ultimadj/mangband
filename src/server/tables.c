@@ -375,7 +375,7 @@ const custom_command_type custom_commands[MAX_CUSTOM_COMMANDS] =
 	{ /* Buy a mule in town, or trade up (keys K, V and _ are the client's own) */
 		KTRL('L'), PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_buy,
 		(COMMAND_NEED_VALUE),
-		0, "Buy which mule (1 basic, 2 smart, 3 fast, 4 assistant)? ", "Mule: buy or trade up"
+		0, "Buy which mule (1 basic, 2 smart, 3 fast, 4 assistant, 5 arcane)? ", "Mule: buy or trade up"
 	},
 	{ /* Send the mule to town */
 		KTRL('T'), PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_send,
@@ -413,6 +413,30 @@ const custom_command_type custom_commands[MAX_CUSTOM_COMMANDS] =
 	{ /* Auto-loot on/off */
 		'`', PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_autoloot,
 		0, 0, "", "Mule: auto-loot on/off"
+	},
+	{ /* Supplies: Identify scrolls it keeps (bought in town) */
+		KTRL('Y'), PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_keep_identify,
+		(COMMAND_NEED_VALUE),
+		0, "Identify scrolls to keep (up to 99; 999 for none)? ", "Mule: Identify scrolls to keep"
+	},
+	{ /* Supplies: ammo for your launcher */
+		KTRL('K'), PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_keep_ammo,
+		(COMMAND_NEED_VALUE),
+		0, "Ammo to keep for your launcher (up to 99; 999 for none)? ", "Mule: ammo to keep"
+	},
+	{ /* Supplies: rations */
+		KTRL('N'), PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_keep_food,
+		(COMMAND_NEED_VALUE),
+		0, "Rations of food to keep (up to 99; 999 for none)? ", "Mule: food to keep"
+	},
+	{ /* Pouch target: sales top the pouch up to this */
+		KTRL('A'), PKT_UNDEFINED, SCHEME_VALUE, 0, (cccb)do_cmd_mule_pouch_target,
+		(COMMAND_NEED_VALUE),
+		0, "Keep how much gold in the pouch from sales (1 for off)? ", "Mule: pouch target"
+	},
+	{ /* Take its ammo and food */
+		KTRL('W'), PKT_UNDEFINED, SCHEME_EMPTY, 0, (cccb)do_cmd_mule_take_supplies,
+		0, 0, "", "Mule: take ammo and food"
 	},
 
 #ifdef DEBUG

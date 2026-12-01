@@ -1553,6 +1553,29 @@ static void pad_hot_set_recent(int l, const pad_hot_entry *e)
 	pad_hot_strip_dirty = TRUE;
 }
 
+/*
+ * Spells you aim that don't hurt anything: they go on the utility list,
+ * never auto-aim at a monster (you pick the direction), and don't become
+ * the spell cast again (#43, #44). Matched in the spell list line.
+ */
+static cptr pad_utility_spells[] =
+{
+	"Stone to Mud", "Teleport Other", "Spear of Light", "Confuse Monster",
+	"Sleep Monster", "Slow Monster", "Scare Monster", "Polymorph Other",
+	"Trap/Door Destruction", "Door Destruction", "Unbarring Ways",
+	"Turn Undead", NULL
+};
+
+/* Does the spell with this spell list line hurt what it's aimed at? */
+bool pad_spell_attacks(cptr info)
+{
+	int i;
+	if (!info || !info[0]) return FALSE;
+	for (i = 0; pad_utility_spells[i]; i++)
+		if (my_stristr(info, pad_utility_spells[i])) return FALSE;
+	return TRUE;
+}
+
 void pad_hot_note(byte cmd, int item, int spell, bool aimed)
 {
 	custom_command_type *cc_ptr;
@@ -1633,11 +1656,12 @@ static void pad_hot_use(int l, const pad_hot_entry *entry)
 		cmd = pad_find_cmd(cmd_cast_key());
 		if (cmd < 0) return;
 
-		/* The book and spell are chosen already; aim at the closest
-		 * monster (but ask which ally for a spell on an ally) */
+		/* The book and spell are chosen already; an attack spell aims at
+		 * the closest monster (you aim the others, like Stone to Mud, and
+		 * pick the ally for a spell on an ally) */
 		pad_preselect_item = slot;
 		spellcasting_spell = e.spell;
-		pad_auto_aim = (e.spell < SPELL_PROJECTED);
+		pad_auto_aim = (e.spell < SPELL_PROJECTED && pad_spell_attacks(spell_info[slot][e.spell]));
 	}
 	else if (e.kind == HOT_ITEM)
 	{

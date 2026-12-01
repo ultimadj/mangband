@@ -299,9 +299,11 @@ void cmd_custom(byte i)
 
 
 	/* Remember an aimed attack spell, so it can be cast again (controller LB).
-	 * Spells without a target (heal, detect...) and spells projected onto
-	 * friends don't replace it. */
-	if ((cc_ptr->flag & COMMAND_NEED_SPELL) && need_target && !need_second && !projected)
+	 * Spells without a target (heal, detect...), spells projected onto
+	 * friends and aimed spells that don't hurt (Stone to Mud...) don't
+	 * replace it. */
+	if ((cc_ptr->flag & COMMAND_NEED_SPELL) && need_target && !need_second && !projected &&
+	    (hot_spell < 0 || item < 0 || pad_spell_attacks(spell_info[item][hot_spell])))
 	{
 		last_spell.cmd = i;
 		last_spell.item = item;
@@ -315,7 +317,8 @@ void cmd_custom(byte i)
 
 	/* Controller hot lists: remember the most recent spell or item */
 	if ((cc_ptr->flag & COMMAND_NEED_SPELL) && (cc_ptr->flag & COMMAND_SPELL_BOOK))
-		pad_hot_note(i, item, hot_spell, (need_target && !projected));
+		pad_hot_note(i, item, hot_spell, (need_target && !projected && item >= 0 && hot_spell >= 0 &&
+			pad_spell_attacks(spell_info[item][hot_spell])));
 	else if ((cc_ptr->flag & COMMAND_NEED_ITEM) &&
 	         !(cc_ptr->flag & (COMMAND_ITEM_QUICK | COMMAND_ITEM_STORE)))
 		pad_hot_note(i, item, -1, FALSE);
