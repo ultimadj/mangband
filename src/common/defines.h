@@ -36,7 +36,7 @@
  * this for each release. The protocol and data files use MAJOR.MINOR.PATCH
  * (see CLIENT_VERSION and SERVER_VERSION), which only change with them.
  */
-#define MANGBAND_BUILD	8
+#define MANGBAND_BUILD	9
 
 /*
  * Define the maximum number of columns to use in many things

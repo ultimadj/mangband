@@ -113,7 +113,9 @@ try {
     $null = Test-Cmd $c 'fill 2 16 0'
     $null = Cmd $c $ids $kSend $null 300
     $s = Get-MuleStatus $c
-    Check ($s.recall -eq 1 -and $s.timer -eq 0) "by Recall the road takes no time (state $($s.state), $($s.timer) s, recall $($s.recall))"
+    # (The once-a-second tick may already have brought it to town, with all
+    # 6 s there still to spend: that is the road taking no time too)
+    Check ($s.recall -eq 1 -and ($s.timer -eq 0 -or ($s.state -eq 2 -and $s.timer -eq 6))) "by Recall the road takes no time (state $($s.state), $($s.timer) s, recall $($s.recall))"
     # The trip moves on with the server's once-a-second tick
     $null = Listen $c 1200
     $s = Get-MuleStatus $c
