@@ -411,6 +411,11 @@ void do_cmd_mule_pouch_take(player_type *p_ptr, int amt)
 {
 	if (!mule_here(p_ptr)) return;
 	if (amt <= 0) return;
+	if (!p_ptr->mule_pouch)
+	{
+		msg_print(p_ptr, "Your mule's pouch is empty. It only holds gold you put in for fees and shopping; sales are paid to you when it returns.");
+		return;
+	}
 	if (amt > p_ptr->mule_pouch) amt = p_ptr->mule_pouch;
 	p_ptr->mule_pouch -= amt;
 	p_ptr->au += amt;
@@ -729,8 +734,10 @@ static void mule_arrive(player_type *p_ptr)
 	for (i = 0; i < p_ptr->mule_ledger_n; i++)
 		if (!strncmp(p_ptr->mule_ledger[i], "Sold ", 5)) sold++;
 
-	msg_format(p_ptr, "Your %s is back with %ld gold (sold %d)%s.", mule_kind_name(p_ptr->mule_kind),
-		(long)gold, sold, given ? format(" and %d item%s for you", given, given == 1 ? "" : "s") : "");
+	msg_format(p_ptr, "Your %s is back with %ld gold (sold %d)%s; you now have %ld gold.",
+		mule_kind_name(p_ptr->mule_kind), (long)gold, sold,
+		given ? format(" and %d item%s for you", given, given == 1 ? "" : "s") : "",
+		(long)p_ptr->au);
 	if (left) msg_format(p_ptr, "%d item%s stay in its pack (yours is full).", left, left == 1 ? "" : "s");
 	if (p_ptr->mule_ledger_n) msg_print(p_ptr, "Mule status (W) has the full report.");
 }

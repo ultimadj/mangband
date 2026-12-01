@@ -258,10 +258,14 @@ try {
             $null = Invoke-MangCommand $m $ids['X/4'] (U32 1)
             $null = Invoke-MangCommand $m $ids['O/9'] ([byte[]]@(0) + (U32 1))
             $t = Invoke-MangCommand $m $ids[$kSend] $null 4000
-            $results.sold = ($t -match 'Your basic mule is back with [1-9][0-9]* gold \(sold 1\)')
+            $results.sold = ($t -match 'Your basic mule is back with [1-9][0-9]* gold \(sold 1\); you now have [0-9]+ gold')
             # (The full status is a scrolling page; the message is the summary)
             $t = Invoke-MangCommand $m $ids['W/0'] $null
             $results.ledger = ($t -match 'Your basic mule is with you\. Pouch: 0 gold\. Floor price: 1 gold\.')
+
+            # Taking gold from an empty pouch says what the pouch is for
+            $t = Invoke-MangCommand $m $ids['N/4'] (U32 10)
+            $results.emptypouch = ($t -match "pouch is empty.+sales are paid to you when it returns")
 
             # Settings that should survive a restart
             $t = Invoke-MangCommand $m $ids[$kPouch] (U32 5)
@@ -282,6 +286,7 @@ try {
         Check $results.sold 'the mule sells in town and pays out on its return (and says how many it sold)'
         Check $results.ledger 'mule status sums up where it is, its pouch and floor price'
         Check $results.pouch 'gold can go in the pouch'
+        Check $results.emptypouch 'taking gold from an empty pouch explains sales are paid on return'
         Check $results.want 'the shopping list takes entries'
 
         # The mule is saved with the character (about 15 s after leaving)
