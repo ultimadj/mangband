@@ -174,6 +174,7 @@ bool cfg_report_to_meta = 0;
 char * cfg_meta_address = NULL;
 char * cfg_report_address = NULL;
 char * cfg_bind_name = NULL;
+char * cfg_web_client_zip = NULL;	/* Client zip offered at http://<server>:<port>/client.zip */
 char * cfg_console_password = NULL;
 bool cfg_console_local_only = FALSE;
 char * cfg_dungeon_master = NULL;

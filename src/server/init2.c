@@ -2091,6 +2091,11 @@ void set_server_option(const char * option, char * value)
 		if (cfg_meta_address) string_free(cfg_meta_address);
 		cfg_meta_address = (char*)string_make(value);
 	}
+	else if (!strcmp(option,"WEB_CLIENT_ZIP"))
+	{
+		if (cfg_web_client_zip) string_free(cfg_web_client_zip);
+		cfg_web_client_zip = (char*)string_make(value);
+	}
 	else if (!strcmp(option,"BIND_NAME"))
 	{
 		if (cfg_bind_name) string_free(cfg_bind_name);

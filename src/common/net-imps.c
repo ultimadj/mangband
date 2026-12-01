@@ -229,6 +229,7 @@ eptr add_connection(eptr root, int fd, callback read, callback close) {
 	new_c->send_cb = NULL;
 	new_c->close_cb = close;
 	new_c->close = 0;
+	new_c->close_when_sent = 0;
 	new_c->uptr = NULL;
 	cq_init(&new_c->wbuf, PD_LARGE_BUFFER);
 	cq_init(&new_c->rbuf, PD_LARGE_BUFFER);
@@ -310,14 +311,31 @@ eptr handle_connections(eptr root) {
 				ct->uptr = &mesg[0];
 				n = ct->send_cb(0, ct);
 				ct->uptr = old_ptr;
-			} else
-
-			n = cq_read(&ct->wbuf, &mesg[0], PD_LARGE_BUFFER);
-			n = sendto(connfd,mesg,n,0, NULL,0);
+				n = sendto(connfd,mesg,n,0, NULL,0);
+			}
+			else
+			{
+				/* Send what the socket takes; keep the rest queued (a
+				 * partial send used to drop the unsent bytes) */
+				int len = cq_len(&ct->wbuf);
+				if (len > PD_LARGE_BUFFER) len = PD_LARGE_BUFFER;
+				n = sendto(connfd, cq_peek(&ct->wbuf), len, 0, NULL, 0);
+				if (n > 0)
+				{
+					ct->wbuf.pos += n;
+					if (ct->wbuf.pos >= ct->wbuf.len) cq_clear(&ct->wbuf);
+					else if (ct->wbuf.pos > ct->wbuf.max / 2) cq_slide(&ct->wbuf);
+				}
+				/* Socket full for now: try again next time */
+				else if (n < 0 && sockerr == EWOULDBLOCK) n = 1;
+			}
 
 			/* Error while sending */
 			if (n <= 0) ct->close = 1;
 		}
+
+		/* Sent everything it had to send, and asked to close then */
+		if (ct->close_when_sent && !cq_len(&ct->wbuf)) ct->close = 1;
 
 		/* Done for? */
 		to_close += ct->close;

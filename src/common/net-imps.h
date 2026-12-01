@@ -21,6 +21,7 @@ struct connection_type {
 	callback send_cb; /* Unused, unless using connection wrappers */
 	callback close_cb;
 	int close;
+	int close_when_sent; /* Close once wbuf is empty (HTTP downloads) */
 	char host_addr[24];
 	cq rbuf;
 	cq wbuf;

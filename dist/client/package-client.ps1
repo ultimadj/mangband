@@ -71,6 +71,8 @@ $zip = Join-Path $here "out\MAngband-client-$version.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+# A fixed name too, for servers offering the download (WEB_CLIENT_ZIP)
+Copy-Item -Force $zip (Join-Path $here 'out/MAngband-client-latest.zip')
 Remove-Item -Recurse -Force $stage
 
 $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()

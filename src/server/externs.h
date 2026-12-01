@@ -371,6 +371,7 @@ extern bool (*get_mon_num_hook)(int r_idx);
 extern bool (*get_obj_num_hook)(int k_idx);
 extern bool (*master_move_hook)(player_type *p_ptr, char * parms);
 extern char * cfg_bind_name;
+extern char * cfg_web_client_zip;
 extern const player_sex sex_info[MAX_SEXES];
 
 /*

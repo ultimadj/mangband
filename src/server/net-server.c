@@ -763,6 +763,11 @@ int hub_read(int data1, data data2) { /* return -1 on error */
 			ct->receive_cb = websocket_handshake;
 			ct->close_cb = websocket_close;
 
+			/* No player, and no WebSocket buffer, until the handshake
+			 * (so closing before it has nothing to release) */
+			ct->user = -1;
+			ct->wsrbuf.buf = NULL;
+
 		break;
 		case CONNTYPE_CONSOLE:
 
@@ -1446,6 +1451,112 @@ int websocket_receive(int data1, data data2)
 	return n;
 }
 
+/*
+ * Plain HTTP on the game port (a GET that isn't a WebSocket upgrade):
+ *   /            a page with the download link
+ *   /client.zip  the Windows client (WEB_CLIENT_ZIP in the config)
+ * Nothing else is served. With no WEB_CLIENT_ZIP set, both say so.
+ */
+static int http_ignore(int data1, data data2)
+{
+	connection_type *ct = data2;
+	int n = cq_len(&ct->rbuf);
+	cq_clear(&ct->rbuf);
+	return n;
+}
+
+/* A web request has no player or WebSocket state to release */
+static int http_close(int data1, data data2)
+{
+	return 0;
+}
+
+static void http_reply(connection_type *ct, cptr status, cptr type, cptr extra, cptr body, long body_len)
+{
+	char head[512];
+	long need;
+
+	strnfmt(head, sizeof(head),
+		"HTTP/1.0 %s\r\nContent-Type: %s\r\nContent-Length: %ld\r\n%sConnection: close\r\n\r\n",
+		status, type, body_len, extra ? extra : "");
+	need = strlen(head) + body_len + 1;
+
+	/* Room for it all (the write loop sends it as the socket takes it) */
+	if (need > ct->wbuf.max)
+	{
+		cq_free(&ct->wbuf);
+		cq_init(&ct->wbuf, need);
+	}
+	cq_nwrite(&ct->wbuf, head, strlen(head));
+	if (body_len) cq_nwrite(&ct->wbuf, (char *)body, body_len);
+
+	ct->receive_cb = http_ignore;
+	ct->close_cb = http_close;
+	ct->close_when_sent = 1;
+}
+
+static void http_serve(connection_type *ct, cptr path)
+{
+	char page[1024], name[64];
+	FILE *fp;
+	long size;
+	char *buf;
+
+	strnfmt(name, sizeof(name), "MAngband-client-%d.%d.%d.zip",
+		SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, MANGBAND_BUILD);
+
+	if (!strcmp(path, "/") || !strcmp(path, "/index.html"))
+	{
+		if (STRZERO(cfg_web_client_zip))
+			strnfmt(page, sizeof(page), "<!doctype html><title>MAngband</title><h1>MAngband %d.%d.%d</h1>"
+				"<p>This server doesn't offer a client download.</p>",
+				SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, MANGBAND_BUILD);
+		else
+			strnfmt(page, sizeof(page), "<!doctype html><meta charset=\"utf-8\"><title>MAngband</title>"
+				"<h1>MAngband %d.%d.%d</h1><p><a href=\"/client.zip\">Download the Windows client (%s)</a></p>"
+				"<p>Unzip it to a new folder and run mangclient.exe. This server's port is %d.</p>",
+				SERVER_VERSION_MAJOR, SERVER_VERSION_MINOR, MANGBAND_BUILD, name, (int)cfg_tcp_port);
+		http_reply(ct, "200 OK", "text/html; charset=utf-8", NULL, page, strlen(page));
+		return;
+	}
+
+	if (strcmp(path, "/client.zip") || STRZERO(cfg_web_client_zip))
+	{
+		http_reply(ct, "404 Not Found", "text/plain", NULL, "Not found\n", 10);
+		return;
+	}
+
+	fp = fopen(cfg_web_client_zip, "rb");
+	if (!fp)
+	{
+		plog_fmt("Web: can't open WEB_CLIENT_ZIP '%s'", cfg_web_client_zip);
+		http_reply(ct, "404 Not Found", "text/plain", NULL, "Not found\n", 10);
+		return;
+	}
+	fseek(fp, 0, SEEK_END);
+	size = ftell(fp);
+	fseek(fp, 0, SEEK_SET);
+	if (size <= 0 || size > 64L * 1024 * 1024)
+	{
+		fclose(fp);
+		http_reply(ct, "500 Internal Server Error", "text/plain", NULL, "Bad file\n", 9);
+		return;
+	}
+	C_MAKE(buf, size, char);
+	if ((long)fread(buf, 1, size, fp) != size)
+	{
+		fclose(fp);
+		FREE(buf);
+		http_reply(ct, "500 Internal Server Error", "text/plain", NULL, "Read error\n", 11);
+		return;
+	}
+	fclose(fp);
+	strnfmt(page, sizeof(page), "Content-Disposition: attachment; filename=\"%s\"\r\n", name);
+	http_reply(ct, "200 OK", "application/zip", page, buf, size);
+	FREE(buf);
+	plog_fmt("Web: sent %s to %s", name, ct->host_addr);
+}
+
 int websocket_handshake(int data1, data data2)
 {
 	connection_type *ct = data2;
@@ -1476,7 +1587,11 @@ int websocket_handshake(int data1, data data2)
 		char b64_of_key[32] = { 0 };
 		char in_header[1024];
 
+		char path[256];
+
 		/* Read every header */
+		websocket_key[0] = '\0';
+		path[0] = '\0';
 		ct->rbuf.pos = 0;
 		while (1)
 		{
@@ -1487,6 +1602,21 @@ int websocket_handshake(int data1, data data2)
 			{
 				my_strcpy(websocket_key, &line[19], 1024);
 			}
+			/* "GET /path HTTP/1.1" */
+			else if (!path[0] && prefix(line, "GET "))
+			{
+				char *end;
+				my_strcpy(path, &line[4], sizeof(path));
+				end = strchr(path, ' ');
+				if (end) *end = '\0';
+			}
+		}
+
+		/* Not a WebSocket: a plain web request (the client download) */
+		if (!websocket_key[0])
+		{
+			http_serve(ct, path[0] ? path : "/");
+			return i + 1;
 		}
 		/* Get ready to read websocket stream */
 		ct->rbuf.pos = i + 1;
@@ -1535,8 +1665,8 @@ int websocket_close(int data1, data data2)
 		client_close(data1, data2);
 	}
 
-	/* Destroy special buffer */
-	cq_free(&ct->wsrbuf);
+	/* Destroy special buffer (if the handshake made one) */
+	if (ct->wsrbuf.buf) cq_free(&ct->wsrbuf);
 
 	/* TODO: death opcode */
 	return 0;
