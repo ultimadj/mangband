@@ -79,6 +79,10 @@ void network_loop()
 	first_caller = handle_callers(first_caller);
 	first_timer = handle_timers(first_timer, static_timer(0));
 
+	/* Agent bridge: requests, and a step of the autopilot */
+	agent_netloops++;
+	agent_poll();
+
 	network_pause(1000); /* 0.001 ms "sleep" */
 }
 

@@ -1701,6 +1701,7 @@ static errr Term_xtra_win_event(int v)
 	if (v)
 	{
 		/* Block */
+		agent_where = "getmessage";
 		if (GetMessage(&msg, NULL, 0, 0))
 		{
 			TranslateMessage(&msg);
@@ -4077,6 +4078,10 @@ int FAR PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrevInst,
 	//WSADATA wsadata;
 
 	hInstance = hInst;  /* save in a global var */
+
+	/* Command-line options (--host, --nick, --agent, ...): the C runtime
+	 * splits the command line for GUI programs too */
+	clia_init(__argc, (const char **)__argv);
 
 	if (hPrevInst == NULL)
 	{

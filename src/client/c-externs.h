@@ -659,3 +659,12 @@ extern void user_name(char *buf, int id);
 /* main-win.c */
 /* extern int FAR PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, ...); */
 #endif
+
+/* c-agent.c */
+extern bool agent_enabled;
+extern bool agent_at_command;
+extern bool client_autologin;
+extern cptr agent_where;
+extern long agent_netloops;
+extern void agent_init(void);
+extern void agent_poll(void);

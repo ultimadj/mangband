@@ -282,7 +282,7 @@ static event_type inkey_aux(void)
 		if (ch) break;
 
 		/* Do networking */
-		network_loop();
+		agent_where = "inkey"; network_loop();
 
 		/* Update screen */
 		flush_updates();
@@ -1410,8 +1410,11 @@ void request_command(bool shopping)
 	/* Activate "scan mode" */
 	inkey_scan = TRUE;
 
-	/* Get a command */
+	/* Get a command (meanwhile the agent bridge may play its autopilot
+	 * mode: this is the only wait that is between commands) */
+	agent_at_command = !shopping;
 	ke = inkey_ex();
+	agent_at_command = FALSE;
 
 	/* Return if no key was pressed */
 	if (!ke.key) return;

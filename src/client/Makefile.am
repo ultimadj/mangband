@@ -15,7 +15,7 @@ endif
 mangclient_SOURCES = \
 		src/client/c-birth.c src/client/c-cmd.c src/client/c-files.c \
 		src/client/c-init.c src/client/c-inven.c src/client/c-spell.c \
-		src/client/c-pad.c src/client/c-pad.h \
+		src/client/c-pad.c src/client/c-pad.h src/client/c-agent.c \
 		src/client/c-store.c src/client/c-tables.c src/client/c-util.c \
 		src/client/c-xtra1.c src/client/c-xtra2.c src/client/client.c \
 		src/client/ui.c src/client/ui.h src/client/c-cmd0.c \

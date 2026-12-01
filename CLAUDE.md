@@ -42,6 +42,14 @@ server with `TEST_COMMANDS = true`; use them to check how features behave in
 the dungeon (see `tests/README.md`). Every behaviour change gets a test named after
 the behaviour (see `tests/README.md`).
 
+## Agent bridge and other clients
+
+`mangclient.exe --agent` serves an MCP server on `127.0.0.1:18450` for a
+Claude session on this PC (`docs/agent-api.md`; off by default). Add it with
+`claude mcp add --transport http mangband http://127.0.0.1:18450/mcp`. The
+Node.js web client (`../mangband-web`, browser UI, controller, voice, same
+MCP tools on port 18451) is a separate repo.
+
 ## Versions
 
 Shown as `MAJOR.MINOR.BUILD` (e.g. 2.1.1). Bump `MANGBAND_BUILD` in

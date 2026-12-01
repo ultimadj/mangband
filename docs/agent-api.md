@@ -39,6 +39,7 @@ Results are one `text` content item holding JSON (or plain text for
 | `get_equipment` | | `{items:[{slot, name}]}` |
 | `get_map` | `{radius?: 10}` | text of the map around the character (`@` in the middle), plus `{x, y}` |
 | `send_keys` | `{keys}` | `{sent}`; `keys` uses `\e` Escape, `\r` Enter, `^X` Ctrl-X, `\\` backslash |
+| `chat` | `{text}` | `{sent}`; says it in the game chat (a line starting `/` is a server command) |
 | `list_modes` | | `{modes:[{name, description, params}]}` |
 | `set_mode` | `{mode, params?}` | `{mode}`; the client runs the mode itself, many times a second |
 | `get_mode` | | `{mode, detail, since_ms}` |
@@ -61,3 +62,23 @@ Every mode stops (back to `idle`) when HP drops below the mode's
 | `flee` | Read Phase Door / quaff Cure; then head for the up stairs |
 
 A client may add modes; `list_modes` is the truth.
+
+## Using it with the Windows client
+
+```
+mangclient.exe --agent                 # MCP on 127.0.0.1:18450
+mangclient.exe --agent --autologin     # unattended: log in with the saved name/password
+```
+
+or in `mangclient.ini`:
+
+```
+[Agent]
+enabled=1
+port=18450
+```
+
+The client notes `[Agent] MCP bridge on ...` in its messages when it is on,
+and each mode change (`[Agent] explore`, `[Agent] idle: monster 'k' in
+view ...`). `get_mode` also reports whether the client is at its command
+prompt (`ready`), which modes need: an open menu or prompt pauses them.

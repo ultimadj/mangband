@@ -475,6 +475,8 @@ if (A_MAX == 0)
 /*
  * Get the name/pass for this character.
  */
+bool client_autologin = FALSE;	/* --autologin: no login questions, no welcome page */
+
 void get_char_name(void)
 {
 	/* Clear screen */
@@ -490,11 +492,21 @@ void get_char_name(void)
 
 	/* Display some helpful information XXX XXX XXX */
 
-	/* Choose a name */
-	choose_name();
+	/* --autologin (or [MAngband] autologin=1) with a saved name and
+	 * password: no questions (for unattended clients and tests) */
+	{
+		bool autologin = conf_get_int("MAngband", "autologin", 0) ? TRUE : FALSE;
+		clia_read_bool(&autologin, "autologin");
+		client_autologin = autologin;
+		if (!autologin || STRZERO(nick) || STRZERO(pass))
+		{
+			/* Choose a name */
+			choose_name();
 
-	/* Enter password */
-	enter_password();
+			/* Enter password */
+			enter_password();
+		}
+	}
 	
 	/* Capitalize the name */
 	nick[0] = toupper(nick[0]);

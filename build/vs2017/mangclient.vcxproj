@@ -377,6 +377,7 @@
     <ClCompile Include="..\..\src\client\c-init.c" />
     <ClCompile Include="..\..\src\client\c-inven.c" />
     <ClCompile Include="..\..\src\client\c-pad.c" />
+    <ClCompile Include="..\..\src\client\c-agent.c" />
     <ClCompile Include="..\..\src\client\voice-win.cpp" />
     <ClCompile Include="..\..\src\client\c-spell.c" />
     <ClCompile Include="..\..\src\client\c-store.c" />

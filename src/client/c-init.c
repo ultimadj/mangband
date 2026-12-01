@@ -455,7 +455,7 @@ static void Setup_loop()
 	do
 	{
 		/* Do networking */
-		network_loop();
+		agent_where = "setup"; network_loop();
 
 		/** Give main-xxx a chance to handle OS events, since this is a tight loop **/
 		Term_xtra(TERM_XTRA_EVENT, /* Blocking=*/FALSE);
@@ -601,10 +601,17 @@ void flush_updates()
  */
 static void Game_loop(void)
 {
+	/* --autologin: redraw (Ctrl-R) so the server's welcome text doesn't
+	 * stay on screen until the first keypress */
+	if (client_autologin) Term_keypress(KTRL('R'));
+
 	while (1)
 	{
-		/* Do networking */
-		network_loop();	
+		/* Do networking (here, between commands, the agent bridge may
+		 * play its autopilot mode; other waits mean a prompt or page) */
+		agent_at_command = TRUE;
+		agent_where = "game"; network_loop();
+		agent_at_command = FALSE;
 
 		/* See if we have a command waiting */
 		request_command(FALSE);
@@ -933,6 +940,9 @@ void client_init(void)
 
 	/* Controller button bindings */
 	pad_init();
+
+	/* Agent bridge (MCP), if enabled (after the network is set up) */
+	agent_init();
 
 	/* Default server host and port */
 	server_port = conf_get_int("MAngband", "port", 18346);
