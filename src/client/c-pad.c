@@ -1034,7 +1034,11 @@ struct pad_hot_entry
 	byte tval, sval;	/* The spellbook, or the item */
 	s16b spell;     	/* Spell in the book (+SPELL_PROJECTED: on an ally) */
 	char cmd;       	/* Command key that uses it */
-	char name[40];  	/* Name, for when it isn't in the pack */
+	char name[40];  	/* Name, for when it isn't in the pack (items: also
+	                 	 * what identifies them) */
+	char book[40];  	/* Spells: the book's name, which identifies the book.
+	                 	 * (The client's "sval" is really the item's colour,
+	                 	 * so two books can share it.) */
 };
 
 typedef struct pad_hot_list pad_hot_list;
@@ -1140,13 +1144,14 @@ static void pad_hot_section(char *buf, size_t len)
 static void pad_hot_entry_str(const pad_hot_entry *e, char *buf, size_t len)
 {
 	if (e->kind == HOT_NONE) buf[0] = '\0';
-	else strnfmt(buf, len, "%c %d %d %d %d %s", (e->kind == HOT_SPELL) ? 'S' : 'I',
-		e->tval, e->sval, e->spell, (byte)e->cmd, e->name);
+	else strnfmt(buf, len, "%c %d %d %d %d %s%s%s", (e->kind == HOT_SPELL) ? 'S' : 'I',
+		e->tval, e->sval, e->spell, (byte)e->cmd, e->name,
+		e->book[0] ? "|" : "", e->book);
 }
 
 static void pad_hot_entry_parse(cptr s, pad_hot_entry *e)
 {
-	char k;
+	char k, rest[100], *bar;
 	int t, sv, sp, c, n = 0;
 
 	WIPE(e, pad_hot_entry);
@@ -1157,7 +1162,15 @@ static void pad_hot_entry_parse(cptr s, pad_hot_entry *e)
 	e->sval = (byte)sv;
 	e->spell = (s16b)sp;
 	e->cmd = (char)c;
-	my_strcpy(e->name, s + n, sizeof(e->name));
+
+	/* "name|book" (older saves: just the name) */
+	my_strcpy(rest, s + n, sizeof(rest));
+	if ((bar = strchr(rest, '|')))
+	{
+		*bar = '\0';
+		my_strcpy(e->book, bar + 1, sizeof(e->book));
+	}
+	my_strcpy(e->name, rest, sizeof(e->name));
 }
 
 static void pad_hot_save_key(int l, cptr suffix, const pad_hot_entry *e)
@@ -1217,12 +1230,56 @@ static void pad_hot_ensure(void)
 
 /** Entries **/
 
+/*
+ * The kind name of the item in pack slot 'slot': the name of one, without
+ * "a"/"an"/a count in front or an inscription after ("Magic for
+ * Beginners", "Ration of Food"). This is what tells two items of the same
+ * type apart: the client's "sval" is really the item's colour, which
+ * different books or potions can share.
+ */
+static void pad_hot_kind_name(int slot, char *buf, size_t len)
+{
+	cptr nm = (inventory_name_one && inventory_name_one[slot] && inventory_name_one[slot][0]) ?
+		inventory_name_one[slot] : inventory_name[slot];
+	char *brace;
+
+	if (!strncmp(nm, "a ", 2)) nm += 2;
+	else if (!strncmp(nm, "an ", 3)) nm += 3;
+	else if (isdigit((unsigned char)nm[0]))
+	{
+		while (isdigit((unsigned char)*nm)) nm++;
+		while (*nm == ' ') nm++;
+	}
+	my_strcpy(buf, nm, len);
+	if ((brace = strstr(buf, " {"))) *brace = '\0';
+}
+
+/* Is the item in 'slot' the one entry 'e' means (its book or item)? By
+ * name; entries saved before names were kept fall back to type+colour. */
+static bool pad_hot_slot_is(const pad_hot_entry *e, int slot)
+{
+	char nm[80];
+	cptr want = (e->kind == HOT_SPELL) ? e->book : e->name;
+
+	if (!inventory[slot].tval || inventory[slot].tval != e->tval) return FALSE;
+	if (!want[0]) return (inventory[slot].sval == e->sval);
+	pad_hot_kind_name(slot, nm, sizeof(nm));
+	return !strcmp(nm, want);
+}
+
 static bool pad_hot_same(const pad_hot_entry *a, const pad_hot_entry *b)
 {
 	if (a->kind != b->kind || a->kind == HOT_NONE) return FALSE;
-	if (a->tval != b->tval || a->sval != b->sval) return FALSE;
-	if (a->kind == HOT_SPELL) return (a->spell == b->spell);
-	return (a->cmd == b->cmd);
+	if (a->tval != b->tval) return FALSE;
+	if (a->kind == HOT_SPELL)
+	{
+		if (a->spell != b->spell) return FALSE;
+		if (a->book[0] && b->book[0]) return !strcmp(a->book, b->book);
+		return (a->sval == b->sval);
+	}
+	if (a->cmd != b->cmd) return FALSE;
+	if (a->name[0] && b->name[0]) return !strcmp(a->name, b->name);
+	return (a->sval == b->sval);
 }
 
 static int pad_hot_find_pin(int l, const pad_hot_entry *e)
@@ -1238,7 +1295,7 @@ static int pad_hot_find_book(const pad_hot_entry *e)
 {
 	int i;
 	for (i = 0; i < INVEN_WIELD && i < 26; i++)
-		if (inventory[i].tval == e->tval && inventory[i].sval == e->sval) return i;
+		if (pad_hot_slot_is(e, i)) return i;
 	return -1;
 }
 
@@ -1250,7 +1307,7 @@ static int pad_hot_find_item(const pad_hot_entry *e, int *count)
 	if (count) *count = 0;
 	for (i = 0; i < INVEN_WIELD; i++)
 	{
-		if (inventory[i].tval != e->tval || inventory[i].sval != e->sval) continue;
+		if (!pad_hot_slot_is(e, i)) continue;
 		if (cmd >= 0 && !command_tester_okay(cmd, i)) continue;
 		if (first < 0) first = i;
 		if (count) *count += inventory[i].number;
@@ -1298,31 +1355,19 @@ static bool pad_hot_make_spell(pad_hot_entry *e, int book, int spell)
 	e->spell = (s16b)spell;
 	e->cmd = cmd_cast_key();
 	pad_spell_name(book, spell, e->name, sizeof(e->name));
+	pad_hot_kind_name(book, e->book, sizeof(e->book));
 	return TRUE;
 }
 
 static bool pad_hot_make_item(pad_hot_entry *e, char cmd, int item)
 {
-	cptr nm;
-
 	WIPE(e, pad_hot_entry);
 	if (item < 0 || item >= INVEN_WIELD || !inventory[item].tval) return FALSE;
 	e->kind = HOT_ITEM;
 	e->tval = inventory[item].tval;
 	e->sval = inventory[item].sval;
 	e->cmd = cmd;
-
-	/* The name of one, without "a"/"an"/a count in front */
-	nm = (inventory_name_one && inventory_name_one[item] && inventory_name_one[item][0]) ?
-		inventory_name_one[item] : inventory_name[item];
-	if (!strncmp(nm, "a ", 2)) nm += 2;
-	else if (!strncmp(nm, "an ", 3)) nm += 3;
-	else if (isdigit((unsigned char)nm[0]))
-	{
-		while (isdigit((unsigned char)*nm)) nm++;
-		while (*nm == ' ') nm++;
-	}
-	my_strcpy(e->name, nm, sizeof(e->name));
+	pad_hot_kind_name(item, e->name, sizeof(e->name));
 	return TRUE;
 }
 

@@ -305,6 +305,16 @@ static void give(int slot, byte tval, byte sval, int number, cptr name_one)
 	my_strcpy(test_names_one[slot], name_one, 80);
 }
 
+/* Move an item (and its names, as the client's would) to another slot */
+static void move_item(int from, int to)
+{
+	inventory[to] = inventory[from];
+	my_strcpy(test_names[to], test_names[from], 80);
+	my_strcpy(test_names_one[to], test_names_one[from], 80);
+	WIPE(&inventory[from], object_type);
+	test_names[from][0] = test_names_one[from][0] = '\0';
+}
+
 /* Give a spell to the book in 'slot' (spell lines as the server sends them) */
 static void give_spell(int slot, int s, cptr name, int mana, bool learned)
 {
@@ -901,7 +911,7 @@ static void pins_are_saved_per_character(void)
 	pad_hot_pin_list = -1;
 	pad_hot_note(CMD_EAT, 1, -1, FALSE);
 	CHECK(conf_saves > 0);
-	CHECK_STR(conf_get_string("Hotlist-Tester", "rt1", ""), "S 90 0 0 109 Magic Missile");
+	CHECK_STR(conf_get_string("Hotlist-Tester", "rt1", ""), "S 90 0 0 109 Magic Missile|Magic for Beginners");
 	CHECK_STR(conf_get_string("Hotlist-Tester", "food_last", ""), "I 80 35 0 69 Ration of Food");
 
 	/* Forget, then load again */
@@ -946,6 +956,83 @@ static void saved_entries_read_back(void)
 }
 
 /* Spells are found by book kind, so moving the book doesn't matter */
+/* #37: two books of the same type whose "sval" matches (the client's sval
+ * is really the item's colour): pinning spell 3 of one doesn't pin spell
+ * 3 of the other, and the pin finds the right book */
+static void pins_tell_same_coloured_books_apart(void)
+{
+	pad_hot_entry e;
+
+	give(0, TV_PRAYER_BOOK, 7, 1, "a Beginners Handbook");
+	give_spell(0, 0, "Detect Evil", 1, TRUE);
+	give_spell(0, 1, "Cure Light Wounds", 1, TRUE);
+	give_spell(0, 2, "Bless", 1, TRUE);
+	give(1, TV_PRAYER_BOOK, 7, 1, "a Words of Wisdom");
+	give_spell(1, 0, "Confuse Monster", 3, TRUE);
+	give_spell(1, 1, "Scare Monster", 3, TRUE);
+	give_spell(1, 2, "Portal", 4, TRUE);
+
+	pad_hot_pin_list = HOT_RB;
+	pad_hot_pin_spell(1, 2);	/* Portal, in Words of Wisdom */
+	CHECK(pad_hot_spell_pinned(1, 2));
+	CHECK(!pad_hot_spell_pinned(0, 2));	/* Not Bless */
+	CHECK_INT(pad_hot[HOT_RB].npins, 1);
+	CHECK_STR(pad_hot[HOT_RB].pin[0].name, "Portal");
+	CHECK_STR(pad_hot[HOT_RB].pin[0].book, "Words of Wisdom");
+	CHECK_INT(pad_hot_find_book(&pad_hot[HOT_RB].pin[0]), 1);
+
+	/* Pinning Bless too gives two pins, not an unpin */
+	pad_hot_pin_spell(0, 2);
+	CHECK_INT(pad_hot[HOT_RB].npins, 2);
+	CHECK_STR(pad_hot[HOT_RB].pin[1].name, "Bless");
+
+	/* The books swap places: each pin still finds its own book */
+	{
+		object_type t = inventory[0];
+		char n1[80], n2[80];
+		inventory[0] = inventory[1];
+		inventory[1] = t;
+		my_strcpy(n1, test_names_one[0], 80);
+		my_strcpy(n2, test_names_one[1], 80);
+		my_strcpy(test_names_one[0], n2, 80);
+		my_strcpy(test_names_one[1], n1, 80);
+	}
+	CHECK_INT(pad_hot_find_book(&pad_hot[HOT_RB].pin[0]), 0);	/* Words, now first */
+	CHECK_INT(pad_hot_find_book(&pad_hot[HOT_RB].pin[1]), 1);
+
+	/* Saved with the book's name */
+	CHECK_STR(conf_get_string("Hotlist-Tester", "rb1", ""), "S 91 7 2 109 Portal|Words of Wisdom");
+	pad_hot_entry_parse("S 91 7 2 109 Portal|Words of Wisdom", &e);
+	CHECK_STR(e.book, "Words of Wisdom");
+	CHECK_STR(e.name, "Portal");
+}
+
+/* #37: items of the same type and colour but different names are
+ * different (two potions sharing a colour) */
+static void items_tell_same_coloured_kinds_apart(void)
+{
+	pad_hot_row rows[PAD_HOT_ROWS];
+	pad_hot_entry e;
+
+	give(2, TV_POTION, 4, 2, "a Potion of Cure Light Wounds");
+	give(3, TV_POTION, 4, 1, "a Potion of Speed");
+	CHECK_INT(pad_hot_rows_browse(3, rows), 2);	/* Two rows, not one */
+	CHECK(pad_hot_make_item(&e, 'q', 3));
+	CHECK_INT(pad_hot_find_item(&e, NULL), 3);
+	CHECK_STR(e.name, "Potion of Speed");
+}
+
+/* #37: pins saved before book names (no "|book") still load and match by
+ * type and colour */
+static void old_saved_pins_still_match(void)
+{
+	pad_hot_entry e;
+	give_mage_kit();
+	pad_hot_entry_parse("S 90 0 0 109 Magic Missile", &e);
+	CHECK_STR(e.book, "");
+	CHECK_INT(pad_hot_find_book(&e), 0);
+}
+
 static void spells_follow_their_book(void)
 {
 	pad_hot_entry e;
@@ -953,8 +1040,7 @@ static void spells_follow_their_book(void)
 	CHECK(pad_hot_make_spell(&e, 0, 0));
 
 	/* The book moves to slot 5 */
-	inventory[5] = inventory[0];
-	WIPE(&inventory[0], object_type);
+	move_item(0, 5);
 	CHECK_INT(pad_hot_find_book(&e), 5);
 }
 
@@ -1066,8 +1152,7 @@ static void using_an_item_finds_it(void)
 	pad_hot_entry e;
 	give_mage_kit();
 	pad_hot_make_item(&e, 'E', 1);
-	inventory[4] = inventory[1];
-	WIPE(&inventory[1], object_type);
+	move_item(1, 4);
 	pad_hot_use(2, &e);
 	CHECK_INT(ran.calls, 1);
 	CHECK_INT(ran.cmd, CMD_EAT);
@@ -1753,6 +1838,9 @@ int main(void)
 	RUN(pins_are_saved_per_character);
 	RUN(saved_entries_read_back);
 	RUN(spells_follow_their_book);
+	RUN(pins_tell_same_coloured_books_apart);
+	RUN(items_tell_same_coloured_kinds_apart);
+	RUN(old_saved_pins_still_match);
 	RUN(items_are_found_by_kind);
 	RUN(unusable_entries_are_marked);
 
