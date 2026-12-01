@@ -858,6 +858,82 @@ static int pad_menu_rank(int c)
 	return pad_action_rank(custom_command[c].m_catch);
 }
 
+/*
+ * The pack mule's commands, as the server names them ("Give to mule: ..."
+ * and "Mule: ..."), in its order: their ids in 'ids' (up to 'max'; NULL
+ * just counts). Returns how many.
+ */
+static int pad_mule_commands(int *ids, int max)
+{
+	int i, n = 0;
+	for (i = 0; i < custom_commands; i++)
+	{
+		custom_command_type *cc_ptr = &custom_command[i];
+		if (cc_ptr->flag & COMMAND_STORE) continue;
+		if (strncmp(cc_ptr->display, "Mule:", 5) && strncmp(cc_ptr->display, "Give to mule:", 13)) continue;
+		if (ids && n < max) ids[n] = i;
+		n++;
+	}
+	return n;
+}
+
+/*
+ * A command prompt that is a menu: "Title|Option 1|Option 2...". Shows
+ * the options as a menu under the title and returns the number of the one
+ * chosen (1 = the first), or 0 if cancelled or not a menu prompt.
+ */
+int pad_choose_option(cptr prompt)
+{
+	char buf[MSG_LEN], *p, *bar;
+	cptr names[PAD_MENU_MAX];
+	int n = 0, choice;
+
+	if (!prompt || !strchr(prompt, '|')) return 0;
+	my_strcpy(buf, prompt, sizeof(buf));
+	p = strchr(buf, '|');
+	*p++ = '\0';
+	while (p && *p && n < PAD_MENU_MAX)
+	{
+		names[n++] = p;
+		bar = strchr(p, '|');
+		if (bar) *bar++ = '\0';
+		p = bar;
+	}
+	if (!n) return 0;
+	choice = pad_pick(buf, names, NULL, n);
+	return (choice < 0) ? 0 : choice + 1;
+}
+
+/*
+ * The pack mule's menu (Y, then "Mule..." after the items): every mule
+ * command, named without the "Mule: " in front, with its key.
+ */
+void pad_mule_menu(void)
+{
+	static char label[PAD_MENU_MAX][MAX_CHARS];
+	int ids[PAD_MENU_MAX];
+	cptr names[PAD_MENU_MAX];
+	char prefer[PAD_MENU_MAX + 1];
+	int i, n = pad_mule_commands(ids, PAD_MENU_MAX), choice;
+
+	if (n > PAD_MENU_MAX) n = PAD_MENU_MAX;
+	if (!n) return;
+	for (i = 0; i < n; i++)
+	{
+		cptr d = custom_command[ids[i]].display;
+		my_strcpy(label[i], !strncmp(d, "Mule: ", 6) ? d + 6 : d, sizeof(label[i]));
+		label[i][0] = toupper((unsigned char)label[i][0]);
+		names[i] = label[i];
+		prefer[i] = custom_command[ids[i]].m_catch;
+	}
+	prefer[n] = '\0';
+
+	choice = pad_pick("Mule", names, prefer, n);
+	if (choice < 0) return;
+	command_cmd = custom_command[ids[choice]].m_catch;
+	cmd_custom((byte)ids[choice]);
+}
+
 /* Preferred key of an item menu entry: the command's own key */
 static char pad_menu_pref_key(int c)
 {
@@ -876,25 +952,16 @@ void pad_item_menu(void)
 	int cmds[PAD_MENU_MAX];
 	cptr names[PAD_MENU_MAX];
 	char prefer[PAD_MENU_MAX + 1];
-	int extra_cmd[PAD_ITEM_EXTRA_MAX];
 	object_type *o_ptr;
 	bool got;
 
-	/* After the items, the pack mule's commands that don't take an item
-	 * (send, status, pouch, shopping list...): the server names them
-	 * "Mule: ..." */
+	/* After the items: "Mule...", the pack mule's menu (when the server
+	 * has a mule) */
 	pad_item_extra_n = 0;
 	pad_item_extra_chosen = -1;
-	for (i = 0; i < custom_commands && pad_item_extra_n < PAD_ITEM_EXTRA_MAX; i++)
-	{
-		custom_command_type *cc_ptr = &custom_command[i];
-		if (strncmp(cc_ptr->display, "Mule:", 5)) continue;
-		if (cc_ptr->flag & (COMMAND_NEED_ITEM | COMMAND_STORE)) continue;
-		extra_cmd[pad_item_extra_n] = i;
-		pad_item_extra[pad_item_extra_n++] = cc_ptr->display;
-	}
+	if (pad_mule_commands(NULL, 0)) pad_item_extra[pad_item_extra_n++] = "Mule...";
 
-	/* Choose the item (or one of those) */
+	/* Choose the item (or the mule) */
 	item_tester_tval = 0;
 	got = c_get_item(&item, "Use which item? ", TRUE, TRUE, FALSE);
 	i = pad_item_extra_chosen;
@@ -902,8 +969,7 @@ void pad_item_menu(void)
 	pad_item_extra_chosen = -1;
 	if (i >= 0)
 	{
-		command_cmd = custom_command[extra_cmd[i]].m_catch;
-		cmd_custom((byte)extra_cmd[i]);
+		pad_mule_menu();
 		return;
 	}
 	if (!got) return;
@@ -1034,9 +1100,9 @@ struct pad_hot_entry
 	byte tval, sval;	/* The spellbook, or the item */
 	s16b spell;     	/* Spell in the book (+SPELL_PROJECTED: on an ally) */
 	char cmd;       	/* Command key that uses it */
-	char name[40];  	/* Name, for when it isn't in the pack (items: also
+	char name[MAX_CHARS];  	/* Name, for when it isn't in the pack (items: also
 	                 	 * what identifies them) */
-	char book[40];  	/* Spells: the book's name, which identifies the book.
+	char book[MAX_CHARS];  	/* Spells: the book's name, which identifies the book.
 	                 	 * (The client's "sval" is really the item's colour,
 	                 	 * so two books can share it.) */
 };
@@ -1151,8 +1217,9 @@ static void pad_hot_entry_str(const pad_hot_entry *e, char *buf, size_t len)
 
 static void pad_hot_entry_parse(cptr s, pad_hot_entry *e)
 {
-	char k, rest[100], *bar;
+	char k, rest[2 * MAX_CHARS + 2], *bar;
 	int t, sv, sp, c, n = 0;
+	size_t len;
 
 	WIPE(e, pad_hot_entry);
 	if (sscanf(s, "%c %d %d %d %d %n", &k, &t, &sv, &sp, &c, &n) < 5 || !n) return;
@@ -1171,11 +1238,15 @@ static void pad_hot_entry_parse(cptr s, pad_hot_entry *e)
 		my_strcpy(e->book, bar + 1, sizeof(e->book));
 	}
 	my_strcpy(e->name, rest, sizeof(e->name));
+
+	/* No trailing spaces (a cut-off name can end in one) */
+	for (len = strlen(e->name); len && e->name[len - 1] == ' '; len--) e->name[len - 1] = '\0';
+	for (len = strlen(e->book); len && e->book[len - 1] == ' '; len--) e->book[len - 1] = '\0';
 }
 
 static void pad_hot_save_key(int l, cptr suffix, const pad_hot_entry *e)
 {
-	char sec[MAX_CHARS + 16], key[40], val[100];
+	char sec[MAX_CHARS + 16], key[40], val[2 * MAX_CHARS + 32];
 
 	pad_hot_section(sec, sizeof(sec));
 	strnfmt(key, sizeof(key), "%s%s", pad_hot[l].key, suffix);
@@ -1254,6 +1325,20 @@ static void pad_hot_kind_name(int slot, char *buf, size_t len)
 	if ((brace = strstr(buf, " {"))) *brace = '\0';
 }
 
+/*
+ * Do two item names match? Exactly, or, when the shorter is long (30+
+ * letters), as a cut-off start of the longer: names used to be kept in 40
+ * bytes, and the config file reads back at most 100 per entry, so saved
+ * names can be cut short ("Book of Magic Spells [Magic for Beginne").
+ */
+static bool pad_hot_names_match(cptr a, cptr b)
+{
+	size_t la = strlen(a), lb = strlen(b), n = MIN(la, lb);
+	if (la == lb) return !strcmp(a, b);
+	if (n < 30) return FALSE;
+	return !strncmp(a, b, n);
+}
+
 /* Is the item in 'slot' the one entry 'e' means (its book or item)? By
  * name; entries saved before names were kept fall back to type+colour. */
 static bool pad_hot_slot_is(const pad_hot_entry *e, int slot)
@@ -1264,7 +1349,7 @@ static bool pad_hot_slot_is(const pad_hot_entry *e, int slot)
 	if (!inventory[slot].tval || inventory[slot].tval != e->tval) return FALSE;
 	if (!want[0]) return (inventory[slot].sval == e->sval);
 	pad_hot_kind_name(slot, nm, sizeof(nm));
-	return !strcmp(nm, want);
+	return pad_hot_names_match(nm, want);
 }
 
 static bool pad_hot_same(const pad_hot_entry *a, const pad_hot_entry *b)
@@ -1274,11 +1359,11 @@ static bool pad_hot_same(const pad_hot_entry *a, const pad_hot_entry *b)
 	if (a->kind == HOT_SPELL)
 	{
 		if (a->spell != b->spell) return FALSE;
-		if (a->book[0] && b->book[0]) return !strcmp(a->book, b->book);
+		if (a->book[0] && b->book[0]) return pad_hot_names_match(a->book, b->book);
 		return (a->sval == b->sval);
 	}
 	if (a->cmd != b->cmd) return FALSE;
-	if (a->name[0] && b->name[0]) return !strcmp(a->name, b->name);
+	if (a->name[0] && b->name[0]) return pad_hot_names_match(a->name, b->name);
 	return (a->sval == b->sval);
 }
 

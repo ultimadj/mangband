@@ -41,6 +41,23 @@ static s32b mule_trade_cost(int have, int want, const s32b *prices)
 	return prices[want] - prices[have];
 }
 
+/*
+ * The "Buy a mule" prompt the client shows as a menu: a title, then one
+ * option per kind with its price, separated by '|' (the client sends the
+ * number of the option chosen, 1-4). Built from the configured prices.
+ */
+static void mule_buy_prompt(char *buf, size_t len, const s32b *prices)
+{
+	strnfmt(buf, len,
+		"Buy which mule?"
+		"|Basic mule: sells (%ld gold)"
+		"|Smart mule: also identifies (%ld gold)"
+		"|Fast mule: half the travel time (%ld gold)"
+		"|Assistant: smart, fast, picks things up (%ld gold)",
+		(long)prices[MULE_BASIC], (long)prices[MULE_SMART],
+		(long)prices[MULE_FAST], (long)prices[MULE_ASSISTANT]);
+}
+
 /* An assistant sets off by itself once its pack is nearly full */
 static bool mule_heads_off(int kind, int used)
 {

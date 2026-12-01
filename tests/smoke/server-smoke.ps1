@@ -14,6 +14,11 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $exe = Join-Path $root 'mangband.exe'
+# A newer staged build (tools\build-staged.ps1, server running) is the one to test
+$stagedExe = Join-Path $root 'build\staged\mangband.exe'
+if ((Test-Path $stagedExe) -and (-not (Test-Path $exe) -or (Get-Item $stagedExe).LastWriteTime -gt (Get-Item $exe).LastWriteTime)) {
+    $exe = $stagedExe
+}
 $work = Join-Path $root 'tests\build'
 New-Item -ItemType Directory -Force $work | Out-Null
 if (-not (Test-Path $exe)) { Write-Host "  FAIL: $exe not built"; exit 1 }
@@ -247,15 +252,16 @@ try {
             $t = Invoke-MangCommand $m $ids['O/9'] ([byte[]]@(0) + (U32 1))
             $results.give = ($t -match 'You give your mule')
             $t = Invoke-MangCommand $m $ids[$kSend] $null 4000
-            $results.floor = ($t -match 'Your basic mule is back with 0 gold and 1 item for you')
+            $results.floor = ($t -match 'Your basic mule is back with 0 gold \(sold 0\) and 1 item for you')
 
             # Floor 1: it sells, and you get the gold on its return
             $null = Invoke-MangCommand $m $ids['X/4'] (U32 1)
             $null = Invoke-MangCommand $m $ids['O/9'] ([byte[]]@(0) + (U32 1))
             $t = Invoke-MangCommand $m $ids[$kSend] $null 4000
-            $results.sold = ($t -match 'Your basic mule is back with [1-9][0-9]* gold')
+            $results.sold = ($t -match 'Your basic mule is back with [1-9][0-9]* gold \(sold 1\)')
+            # (The full status is a scrolling page; the message is the summary)
             $t = Invoke-MangCommand $m $ids['W/0'] $null
-            $results.ledger = ($t -match 'Sold .+ to the .+ for [0-9]+ gold')
+            $results.ledger = ($t -match 'Your basic mule is with you\. Pouch: 0 gold\. Floor price: 1 gold\.')
 
             # Settings that should survive a restart
             $t = Invoke-MangCommand $m $ids[$kPouch] (U32 5)
@@ -273,8 +279,8 @@ try {
         Check $results.noloot 'a basic mule refuses auto-loot (assistant only)'
         Check $results.give 'items can be given to the mule'
         Check $results.floor 'an item no store will pay the floor price for comes back'
-        Check $results.sold 'the mule sells in town and pays out on its return'
-        Check $results.ledger 'mule status shows the trip (what sold, where, for how much)'
+        Check $results.sold 'the mule sells in town and pays out on its return (and says how many it sold)'
+        Check $results.ledger 'mule status sums up where it is, its pouch and floor price'
         Check $results.pouch 'gold can go in the pouch'
         Check $results.want 'the shopping list takes entries'
 

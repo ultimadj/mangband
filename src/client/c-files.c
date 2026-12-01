@@ -2086,9 +2086,9 @@ bool conf_section_exists(cptr section)
 }
 cptr conf_get_string(cptr section, cptr name, cptr default_value)
 {
-	static char value[100];
+	static char value[1024];	/* Was 100: hot-list entries are longer */
 	GetPrivateProfileString(section, name, default_value,
-	                        value, 100, config_name);
+	                        value, sizeof(value), config_name);
 	return &value[0];
 }
 s32b conf_get_int(cptr section, cptr name, s32b default_value)

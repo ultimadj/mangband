@@ -1679,7 +1679,7 @@ struct player_type
 	s32b mule_floor;		/* Won't sell for less than this (0 = default) */
 	bool mule_autoloot;		/* Picks up wanted items you walk over */
 	mule_want mule_wants[MULE_WANTS];	/* Black market shopping list */
-	char mule_ledger[MULE_LEDGER][80];	/* What happened on the last trip */
+	char mule_ledger[MULE_LEDGER][160];	/* What happened on the last trip */
 	byte mule_ledger_n;
 };
 

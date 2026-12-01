@@ -94,3 +94,6 @@ tests/build/
 
 # Client packages (dist/client/package-client.ps1)
 dist/client/out/
+
+# Staged builds (tools/build-staged.ps1)
+build/staged/

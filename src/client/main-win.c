@@ -913,7 +913,7 @@ static void load_prefs_aux(term_data *td, cptr sec_name)
 	}
 
 	/* Desired font, with default */
-	strcpy(tmp, conf_get_string(sec_name, "Font", "8X13.FON"));
+	my_strcpy(tmp, conf_get_string(sec_name, "Font", "8X13.FON"), sizeof(tmp));
 	td->font_want = string_make(extract_file_name(tmp));
 
 	/* Desired graf, with default */

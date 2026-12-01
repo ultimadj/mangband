@@ -1714,36 +1714,85 @@ static int add_mule_commands(void)
 	return first;
 }
 
-/* #36: after the items, the inventory menu lists the mule's commands that
- * don't take an item (buy, send, status, shopping list...), not the ones
- * that do (those are actions on an item) */
-static void item_list_offers_mule_commands(void)
+/* #36, #40: after the items, the inventory list has one more row,
+ * "Mule...", which opens the mule's menu */
+static void item_list_offers_mule_row(void)
 {
 	give_mage_kit();
 	add_mule_commands();
 	chosen_item = -1;
 	pad_item_menu();
-	CHECK_INT(offered_extra_n, 4);
-	CHECK_STR(offered_extra[0], "Mule: buy or trade up");
-	CHECK_STR(offered_extra[1], "Mule: send to town");
-	CHECK_STR(offered_extra[2], "Mule: status");
-	CHECK_STR(offered_extra[3], "Mule: add to shopping list");
+	CHECK_INT(offered_extra_n, 1);
+	CHECK_STR(offered_extra[0], "Mule...");
 	CHECK_INT(pad_item_extra_n, 0);	/* Only while the list is up */
 }
 
-/* #36: choosing one of those rows runs that command */
-static void item_list_runs_mule_command(void)
+/* #40: the mule menu lists all its commands (giving items too), named
+ * without "Mule: " and capitalised; picking one runs it */
+static void mule_menu_lists_and_runs_commands(void)
 {
 	int first;
 	give_mage_kit();
 	first = add_mule_commands();
-	chosen_extra = 1;	/* "Mule: send to town" */
+
+	chosen_extra = 0;	/* "Mule..." */
+	pad_item_menu();
+	CHECK_INT(menu_count, 5);
+	CHECK_STR(menu_names[0], "Give to mule: sell");
+	CHECK_STR(menu_names[1], "Buy or trade up");
+	CHECK_STR(menu_names[2], "Send to town");
+	CHECK_STR(menu_names[3], "Status");
+	CHECK_STR(menu_names[4], "Add to shopping list");
+	CHECK_INT(menu_keys[0], 'O');	/* Its own key where it can */
+	CHECK_INT(menu_keys[3], 'W');
+	CHECK_INT(ran.calls, 0);	/* Cancelled */
+
+	/* Pick "Send to town" by its key */
+	menu_choose = menu_keys[2];
 	pad_item_menu();
 	CHECK_INT(ran.calls, 1);
 	CHECK_INT(ran.cmd, first + 2);
 	CHECK_INT(command_cmd, KTRL('T'));
-	CHECK_INT(menu_count, 0);	/* No action menu */
-	CHECK_INT(pad_item_extra_chosen, -1);
+}
+
+/* #40: a menu prompt ("Title|Option|...") is shown as a menu; the value is
+ * the option's number (how "Buy or trade up" offers the four mules) */
+static void option_prompts_are_menus(void)
+{
+	menu_choose = 'b';
+	CHECK_INT(pad_choose_option("Buy which mule?|Basic mule: sells (100 gold)|Smart mule: also identifies (500 gold)|Fast mule (1000 gold)|Assistant (2000 gold)"), 2);
+	CHECK_INT(menu_count, 4);
+	CHECK_STR(menu_names[0], "Basic mule: sells (100 gold)");
+	CHECK_STR(menu_names[3], "Assistant (2000 gold)");
+	menu_choose = 0;
+	CHECK_INT(pad_choose_option("Buy which mule?|A|B"), 0);	/* Cancelled */
+	CHECK_INT(pad_choose_option("How many? "), 0);	/* Not a menu */
+}
+
+/* #39: long book names were cut to 39 letters when saved, so pins never
+ * found their book ("no book"); a cut-off name now matches its book */
+static void cut_off_book_names_still_match(void)
+{
+	pad_hot_entry e;
+
+	give(0, TV_MAGIC_BOOK, 12, 1, "a Book of Magic Spells [Magic for Beginners]");
+	give_spell(0, 0, "Magic Missile", 1, TRUE);
+	give(1, TV_MAGIC_BOOK, 12, 1, "a Book of Magic Spells [Conjurings and Tricks]");
+	give_spell(1, 0, "Phase Door", 2, TRUE);
+
+	/* As saved by 2.1.5 (cut off, with a stray space) */
+	pad_hot_entry_parse("S 90 12 0 109 Phase Door|Book of Magic Spells [Conjurings and Tr ", &e);
+	CHECK_STR(e.book, "Book of Magic Spells [Conjurings and Tr");
+	CHECK_INT(pad_hot_find_book(&e), 1);
+
+	/* New pins keep the whole name */
+	CHECK(pad_hot_make_spell(&e, 0, 0));
+	CHECK_STR(e.book, "Book of Magic Spells [Magic for Beginners]");
+	CHECK_INT(pad_hot_find_book(&e), 0);
+
+	CHECK(pad_hot_names_match("Book of Magic Spells [Magic for Beginne", "Book of Magic Spells [Magic for Beginners]"));
+	CHECK(!pad_hot_names_match("Book of Magic Spells [Magic for Beginne", "Book of Magic Spells [Conjurings and Tricks]"));
+	CHECK(!pad_hot_names_match("Potion of Cure", "Potion of Cure Light Wounds"));	/* Too short to be cut off */
 }
 
 /* #36: a server without mule commands: no extra rows */
@@ -1880,8 +1929,10 @@ int main(void)
 	RUN(item_menu_offers_pinning);
 	RUN(item_menu_pin_and_unpin);
 	RUN(item_menu_pin_spells_opens_browser);
-	RUN(item_list_offers_mule_commands);
-	RUN(item_list_runs_mule_command);
+	RUN(item_list_offers_mule_row);
+	RUN(mule_menu_lists_and_runs_commands);
+	RUN(option_prompts_are_menus);
+	RUN(cut_off_book_names_still_match);
 	RUN(item_list_without_mule_commands);
 	RUN(identify_sources_spells_first);
 	RUN(identify_with_one_source_needs_no_menu);

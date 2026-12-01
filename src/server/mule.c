@@ -318,42 +318,78 @@ void do_cmd_mule_buy(player_type *p_ptr, int kind)
 	else msg_format(p_ptr, "You trade your %s in for a %s (%ld gold).", mule_kind_name(have), mule_kind_name(kind), (long)cost);
 }
 
+/* A heading on the status page */
+static void mule_page_heading(cptr text)
+{
+	text_out("\n");
+	text_out_c(TERM_YELLOW, text);
+	text_out("\n");
+}
+
+/*
+ * Mule status: a one-line summary in the messages, and the whole picture
+ * on a page you can scroll (like the help screens): where it is, its
+ * settings, what it carries, the shopping list and the last trip.
+ */
 void do_cmd_mule_status(player_type *p_ptr)
 {
-	char where[80], o_name[80];
+	char where[80], o_name[80], line[200];
 	int i, n = 0;
 
-	if (p_ptr->mule_kind == MULE_NONE) mule_prices_msg(p_ptr, "You have no mule.");
-	else
+	if (p_ptr->mule_kind == MULE_NONE)
 	{
-		mule_where(p_ptr, where, sizeof(where));
-		msg_format(p_ptr, "Your %s is %s. Pouch: %ld gold. Floor price: %ld gold.%s",
-			mule_kind_name(p_ptr->mule_kind), where, (long)p_ptr->mule_pouch,
-			(long)mule_floor_of(p_ptr->mule_floor),
-			mule_can_loot(p_ptr->mule_kind) ? (p_ptr->mule_autoloot ? " Auto-loot: on." : " Auto-loot: off.") : "");
+		mule_prices_msg(p_ptr, "You have no mule.");
+		return;
 	}
 
-	if (p_ptr->mule_kind != MULE_NONE)
-	{
-		msg_format(p_ptr, "Pack: %d of %d slots.", mule_count(p_ptr), MULE_PACK);
-		for (i = 0; i < MULE_PACK; i++)
-		{
-			if (!p_ptr->mule_inven[i].k_idx) continue;
-			object_desc(p_ptr, o_name, sizeof(o_name), &p_ptr->mule_inven[i], TRUE, 3);
-			msg_format(p_ptr, "  %s (%s)", o_name, mule_order_name[p_ptr->mule_order[i]]);
-		}
-	}
+	mule_where(p_ptr, where, sizeof(where));
+	msg_format(p_ptr, "Your %s is %s. Pouch: %ld gold. Floor price: %ld gold.",
+		mule_kind_name(p_ptr->mule_kind), where, (long)p_ptr->mule_pouch,
+		(long)mule_floor_of(p_ptr->mule_floor));
 
+	text_out_init(p_ptr);
+
+	strnfmt(line, sizeof(line), "Your %s is %s.\n", mule_kind_name(p_ptr->mule_kind), where);
+	text_out(line);
+	strnfmt(line, sizeof(line), "Pouch: %ld gold.  Floor price: %ld gold (it won't sell anything for less).\n",
+		(long)p_ptr->mule_pouch, (long)mule_floor_of(p_ptr->mule_floor));
+	text_out(line);
+	if (mule_can_loot(p_ptr->mule_kind))
+		text_out(p_ptr->mule_autoloot ? "Auto-loot: on.\n" : "Auto-loot: off.\n");
+
+	strnfmt(line, sizeof(line), "Pack (%d of %d)", mule_count(p_ptr), MULE_PACK);
+	mule_page_heading(line);
+	for (i = 0; i < MULE_PACK; i++)
+	{
+		if (!p_ptr->mule_inven[i].k_idx) continue;
+		object_desc(p_ptr, o_name, sizeof(o_name), &p_ptr->mule_inven[i], TRUE, 3);
+		strnfmt(line, sizeof(line), "  %s (%s)\n", o_name, mule_order_name[p_ptr->mule_order[i]]);
+		text_out(line);
+	}
+	if (!mule_count(p_ptr)) text_out("  Empty.\n");
+
+	mule_page_heading("Shopping list (black market)");
 	for (i = 0; i < MULE_WANTS; i++)
 	{
 		mule_want *w = &p_ptr->mule_wants[i];
 		if (!w->name[0]) continue;
-		if (!n++) msg_print(p_ptr, "Shopping list (black market):");
-		msg_format(p_ptr, "  %d) \"%s\", up to %ld gold", i + 1, w->name, (long)w->max_price);
+		strnfmt(line, sizeof(line), "  %d) \"%s\", up to %ld gold\n", i + 1, w->name, (long)w->max_price);
+		text_out(line);
+		n++;
 	}
+	if (!n) text_out("  Nothing.\n");
 
-	if (p_ptr->mule_ledger_n) msg_print(p_ptr, "Last trip:");
-	for (i = 0; i < p_ptr->mule_ledger_n; i++) msg_format(p_ptr, "  %s", p_ptr->mule_ledger[i]);
+	mule_page_heading("Last trip");
+	for (i = 0; i < p_ptr->mule_ledger_n; i++)
+	{
+		strnfmt(line, sizeof(line), "  %s\n", p_ptr->mule_ledger[i]);
+		text_out(line);
+	}
+	if (!p_ptr->mule_ledger_n) text_out("  No trips yet.\n");
+
+	text_out_done();
+	send_term_header(p_ptr, NTERM_BROWSE | NTERM_CLEAR, "Pack mule");
+	send_prepared_info(p_ptr, NTERM_WIN_SPECIAL, STREAM_SPECIAL_TEXT, NTERM_BROWSE | NTERM_ICKY);
 }
 
 void do_cmd_mule_pouch_give(player_type *p_ptr, int amt)
@@ -594,7 +630,7 @@ static void mule_sell_all(player_type *p_ptr)
 		}
 		else if (!mule_offer_ok(offers[best], floor))
 		{
-			strnfmt(buf, sizeof(buf), "Best offer for %s was %ld gold (%s), under your %ld floor; bringing it back.",
+			strnfmt(buf, sizeof(buf), "Brought back %s: the best offer was %ld gold (%s), under your %ld-gold floor price.",
 				o_name, (long)offers[best], mule_store_name[best], (long)floor);
 			p_ptr->mule_order[i] = MULE_KEEP;
 		}
@@ -668,7 +704,7 @@ static void mule_shop(player_type *p_ptr)
 /* Back with you: hand over the gold and what it brought back */
 static void mule_arrive(player_type *p_ptr)
 {
-	int i, given = 0, left = 0;
+	int i, given = 0, left = 0, sold = 0;
 	s32b gold = p_ptr->mule_earned;
 
 	p_ptr->mule_state = MULE_WITH_YOU;
@@ -689,8 +725,12 @@ static void mule_arrive(player_type *p_ptr)
 	}
 	mule_compact(p_ptr);
 
-	msg_format(p_ptr, "Your %s is back with %ld gold%s.", mule_kind_name(p_ptr->mule_kind), (long)gold,
-		given ? format(" and %d item%s for you", given, given == 1 ? "" : "s") : "");
+	/* How many lots it sold (from the trip's report) */
+	for (i = 0; i < p_ptr->mule_ledger_n; i++)
+		if (!strncmp(p_ptr->mule_ledger[i], "Sold ", 5)) sold++;
+
+	msg_format(p_ptr, "Your %s is back with %ld gold (sold %d)%s.", mule_kind_name(p_ptr->mule_kind),
+		(long)gold, sold, given ? format(" and %d item%s for you", given, given == 1 ? "" : "s") : "");
 	if (left) msg_format(p_ptr, "%d item%s stay in its pack (yours is full).", left, left == 1 ? "" : "s");
 	if (p_ptr->mule_ledger_n) msg_print(p_ptr, "Mule status (W) has the full report.");
 }

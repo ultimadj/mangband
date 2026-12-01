@@ -112,6 +112,13 @@ extern void pad_item_menu(void);
  * (the pack mule's commands). c_get_item draws them and, when one is
  * chosen, sets pad_item_extra_chosen and returns no item. */
 #define PAD_ITEM_EXTRA_MAX 16
+
+/* The pack mule's menu (all its commands) */
+extern void pad_mule_menu(void);
+
+/* A command prompt that is a menu ("Title|Option|Option..."): show it,
+ * return the option chosen (1 = first), or 0 */
+extern int pad_choose_option(cptr prompt);
 extern cptr pad_item_extra[PAD_ITEM_EXTRA_MAX];
 extern int pad_item_extra_n;
 extern int pad_item_extra_chosen;

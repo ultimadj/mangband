@@ -6,16 +6,28 @@ repos: `../mangband-server-config` (the server's config, saves and
 `run-server.bat`) and `../mangband-client-config` (our client settings,
 `lib/user`). `BUGS.md` is the change log: one numbered row per change.
 
-## Build (Windows)
+## Build (Windows): stage updates, never interrupt play
 
-The vs2017 projects target toolset v141; only VS 2022 Build Tools are
-installed, so override the toolset:
+The server and client are often running while we work. Never stop, kill
+or restart them to install a build. Build with:
 
 ```
-"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe" build\vs2017\mangclient.vcxproj /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:SolutionDir=<repo>\build\vs2017\
+powershell -ExecutionPolicy Bypass -File tools\build-staged.ps1            # both
+powershell -ExecutionPolicy Bypass -File tools\build-staged.ps1 -Client    # or -Server
 ```
 
-Same for `mangband.vcxproj` (the server). Both exes land in the repo root.
+It builds into `build\staged\` (ignored by git). An exe that isn't
+running is copied into the repo root at once. A running one stays staged,
+and a hidden watcher (`tools\swap-when-free.ps1`, one per exe) copies it in
+as soon as that program exits; `build\staged\swap.log` records each
+install. Tell the user which builds are staged. The tests and the client
+packager use the staged exe when it is newer, so they test and ship the
+new code even before it's installed. Don't edit `run-server.bat` while the
+server runs: cmd re-reads batch files as it goes.
+
+Under the hood: the vs2017 projects target toolset v141 but only VS 2022
+Build Tools are installed, so builds pass `/p:PlatformToolset=v143` (plus
+`/p:Configuration=Release /p:Platform=Win32 /p:SolutionDir=<repo>\build\vs2017\`).
 
 ## Test
 
@@ -40,8 +52,8 @@ only change with a new major/minor.
 Players get the Windows client as a zip in the Google Drive folder
 "2026 Mangband Bins" (folder id `1Vq9zZyRfc870vjXALFprCCr_61wIT4kJ`).
 
-1. Bump `MANGBAND_BUILD` if this is a new release, build the client
-   (Release), and run the tests.
+1. Bump `MANGBAND_BUILD` if this is a new release, build with
+   `tools\build-staged.ps1`, and run the tests.
 2. Package it:
    ```
    powershell -ExecutionPolicy Bypass -File dist\client\package-client.ps1

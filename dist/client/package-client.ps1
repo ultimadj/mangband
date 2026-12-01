@@ -33,6 +33,11 @@ $build = Get-Define "$root\src\common\defines.h" 'MANGBAND_BUILD'
 $version = "$major.$minor.$build"
 
 $exe = Join-Path $root 'mangclient.exe'
+# A newer staged build (tools\build-staged.ps1, client running) is the one to ship
+$stagedExe = Join-Path $root 'build\staged\mangclient.exe'
+if ((Test-Path $stagedExe) -and (-not (Test-Path $exe) -or (Get-Item $stagedExe).LastWriteTime -gt (Get-Item $exe).LastWriteTime)) {
+    $exe = $stagedExe
+}
 if (-not (Test-Path $exe)) { throw "mangclient.exe not built ($exe)" }
 if (-not (Test-Path "$ConfigRepo\lib\user")) { throw "client config repo not found ($ConfigRepo)" }
 

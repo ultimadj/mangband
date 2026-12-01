@@ -14,6 +14,7 @@
 #include "mangband.h"
 #include "net-server.h"
 #include "packet-check.h"
+#include "mule-rules.h"
 
 static int		(*pcommands[256])(player_type *p_ptr);
 static byte		command_pkt[256];
@@ -689,6 +690,15 @@ int send_custom_command_info(connection_type *ct, int id)
 				cc_ptr = &priest_study_cmd;
 			}
 		}
+	}
+
+	/* Pack mule: "buy" is a menu of the kinds with today's prices */
+	if (cc_ptr->do_cmd_callback == (cccb)do_cmd_mule_buy)
+	{
+		static custom_command_type buy_cmd;
+		buy_cmd = *cc_ptr;
+		mule_buy_prompt(buy_cmd.prompt, sizeof(buy_cmd.prompt), cfg_mule_price);
+		cc_ptr = &buy_cmd;
 	}
 
 	if (cq_printf(&ct->wbuf, "%c%c%c%d%ul%c%S%s", PKT_COMMAND,

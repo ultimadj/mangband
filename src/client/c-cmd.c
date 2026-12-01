@@ -247,7 +247,10 @@ void cmd_custom(byte i)
 	if (cc_ptr->flag & COMMAND_NEED_VALUE)
 	{
 		if (STRZERO(prompt)) prompt = "Quantity: ";
-		value = c_get_quantity(prompt, 999000000);
+		/* A menu prompt ("Title|Option|..."): pick from the menu; the
+		 * value is the option's number (e.g. which mule to buy) */
+		if (strchr(prompt, '|')) value = pad_choose_option(prompt);
+		else value = c_get_quantity(prompt, 999000000);
 		if (!value) return;
 		advance_prompt();
 	}

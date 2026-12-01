@@ -156,8 +156,33 @@ static void assistant_heads_off_when_nearly_full(void)
 	CHECK(!mule_heads_off(MULE_FAST, MULE_PACK));
 }
 
+/* #40: "Buy or trade up" is a menu of the four mules with their prices
+ * (the client shows options split at '|') */
+static void buy_prompt_is_a_priced_menu(void)
+{
+	s32b prices[5] = { 0, 100, 500, 1000, 2000 };
+	char buf[MSG_LEN];
+	int bars = 0;
+	cptr p;
+
+	mule_buy_prompt(buf, sizeof(buf), prices);
+	for (p = buf; *p; p++) if (*p == '|') bars++;
+	CHECK_INT(bars, 4);
+	CHECK(!strncmp(buf, "Buy which mule?|", 16));
+	CHECK(strstr(buf, "|Basic mule: sells (100 gold)") != NULL);
+	CHECK(strstr(buf, "|Smart mule: also identifies (500 gold)") != NULL);
+	CHECK(strstr(buf, "(1000 gold)") != NULL);
+	CHECK(strstr(buf, "(2000 gold)") != NULL);
+	CHECK(strlen(buf) < MSG_LEN - 1);
+
+	prices[MULE_SMART] = 750;	/* Follows the config */
+	mule_buy_prompt(buf, sizeof(buf), prices);
+	CHECK(strstr(buf, "(750 gold)") != NULL);
+}
+
 int main(void)
 {
+	RUN(buy_prompt_is_a_priced_menu);
 	RUN(mule_prices_and_trading_up);
 	RUN(mule_kinds_abilities);
 	RUN(assistant_heads_off_when_nearly_full);
