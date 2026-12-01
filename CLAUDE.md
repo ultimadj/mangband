@@ -74,6 +74,14 @@ Players get the Windows client as a zip in the Google Drive folder
    `dist\client\README.txt` with the version filled in, `lib\pref`,
    `lib\xtra`, `lib\user` from `../mangband-client-config`, and empty
    `lib\bone`, `lib\file`.
+   It also copies the zip to `dist\client\out\MAngband-client-latest.zip`,
+   which our server offers for download: `WEB_CLIENT_ZIP` in
+   `../mangband-server-config/mangband.cfg` points at it, and the server
+   opens the file on each request, so the running server serves the new
+   client at once with no restart. Check it with
+   `curl -sI http://127.0.0.1:18346/client.zip` (the size should match).
+   If the server's address, port or zip path ever moves, update
+   `WEB_CLIENT_ZIP` (the server reads its config only when it starts).
 3. Never ship the repo's own `mangclient.INI`: it holds a real login. The
    script refuses a template that sets `nick`, `pass`, `host` or
    `last_host`.
