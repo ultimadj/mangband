@@ -63,6 +63,13 @@ Every mode stops (back to `idle`) when HP drops below the mode's
 
 A client may add modes; `list_modes` is the truth.
 
+## Several characters (Node client)
+
+The Node client can play several characters at once (one per browser tab).
+It adds `list_characters` (`{characters:[{name, playing}]}`), and every other
+tool takes an optional `character` argument, needed when more than one is
+logged in. The Windows client plays one character and ignores it.
+
 ## Using it with the Windows client
 
 ```
