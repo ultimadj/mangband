@@ -146,3 +146,27 @@ function Connect-MangWebSocket([int]$port) {
     Receive-Mang $conn 1500
     $conn
 }
+
+$PKT_MESSAGE = 46
+
+# Send a chat line (also how test servers take "/test ..." commands, see
+# src/server/test-hooks.c) and return what comes back in $ms milliseconds
+function Invoke-MangChat($conn, [string]$text, [int]$ms = 1500) {
+    $conn.Got.Clear()
+    Send-Mang $conn ([byte[]]@($PKT_MESSAGE) + (Str $text))
+    Receive-Mang $conn $ms
+    Text-Mang $conn
+}
+
+# Just listen for $ms milliseconds; what came in, as text
+function Wait-Mang($conn, [int]$ms) {
+    $conn.Got.Clear()
+    Receive-Mang $conn $ms
+    Text-Mang $conn
+}
+
+# The readable lines in received text (messages are text between binary
+# packet fields): runs of printable characters, at least 4 long
+function Get-MangLines([string]$text) {
+    [regex]::Matches($text, '[ -~]{4,}') | ForEach-Object { $_.Value }
+}

@@ -2121,6 +2121,7 @@ void set_server_option(const char * option, char * value)
 		cfg_secret_dungeon_master = str_to_boolean(value);
 	}
 	/* Pack mule */
+	else if (!strcmp(option,"TEST_COMMANDS")) cfg_test_commands = str_to_boolean(value);
 	else if (!strcmp(option,"MULE_TRAVEL_BASE")) cfg_mule_travel_base = atoi(value);
 	else if (!strcmp(option,"MULE_TRAVEL_PER_LEVEL")) cfg_mule_travel_level = atoi(value);
 	else if (!strcmp(option,"MULE_TOWN_TIME")) cfg_mule_town_time = atoi(value);

@@ -32,6 +32,12 @@ static cptr mule_kind_name(int kind)
 	return "mule";
 }
 
+/* "a" or "an" before mule_kind_name() */
+static cptr mule_article(int kind)
+{
+	return (kind == MULE_ASSISTANT || kind == MULE_ARCANE) ? "an" : "a";
+}
+
 /* Gold to get mule 'want' when you have 'have' (MULE_NONE = buying your
  * first): its price, or the difference when trading up. -1 if not
  * allowed (no such mule, or not a step up in price). */

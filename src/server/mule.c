@@ -677,12 +677,12 @@ void do_cmd_mule_buy(player_type *p_ptr, int kind)
 	}
 	if (cost < 0)
 	{
-		msg_format(p_ptr, "You have a %s; you can only trade up to a dearer one.", mule_kind_name(have));
+		msg_format(p_ptr, "You have %s %s; you can only trade up to a dearer one.", mule_article(have), mule_kind_name(have));
 		return;
 	}
 	if (p_ptr->au < cost)
 	{
-		msg_format(p_ptr, "A %s costs %ld gold%s.", mule_kind_name(kind), (long)cost,
+		msg_format(p_ptr, "%s %s costs %ld gold%s.", (kind == MULE_ASSISTANT || kind == MULE_ARCANE) ? "An" : "A", mule_kind_name(kind), (long)cost,
 			have != MULE_NONE ? " with your old one traded in" : "");
 		return;
 	}
@@ -694,8 +694,8 @@ void do_cmd_mule_buy(player_type *p_ptr, int kind)
 	p_ptr->mule_timer = 0;
 	p_ptr->mule_leaving = FALSE;
 	if (!mule_can_loot(kind)) p_ptr->mule_autoloot = FALSE;
-	if (have == MULE_NONE) msg_format(p_ptr, "You buy a %s for %ld gold.", mule_kind_name(kind), (long)cost);
-	else msg_format(p_ptr, "You trade your %s in for a %s (%ld gold).", mule_kind_name(have), mule_kind_name(kind), (long)cost);
+	if (have == MULE_NONE) msg_format(p_ptr, "You buy %s %s for %ld gold.", mule_article(kind), mule_kind_name(kind), (long)cost);
+	else msg_format(p_ptr, "You trade your %s in for %s %s (%ld gold).", mule_kind_name(have), mule_article(kind), mule_kind_name(kind), (long)cost);
 }
 
 /* A heading on the status page */

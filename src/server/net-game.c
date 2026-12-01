@@ -1051,6 +1051,9 @@ int recv_message(connection_type *ct, player_type *p_ptr)
 		return 0;
 	}
 
+	/* Automated tests only (TEST_COMMANDS on, from this machine) */
+	if (test_command(ct, p_ptr, buf)) return 1;
+
 	player_talk(p_ptr, buf);
 
 	return 1;

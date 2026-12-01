@@ -51,6 +51,14 @@ if (-not $NoSmoke) {
     Write-Host "== server-smoke"
     & "$tests\smoke\server-smoke.ps1"
     if ($LASTEXITCODE -ne 0) { $failed += 'server-smoke' }
+
+    # Scenarios: a test server (TEST_COMMANDS on) and a character playing
+    # on real levels (tests\scenario)
+    foreach ($s in Get-ChildItem (Join-Path $tests 'scenario') -Filter '*.ps1' | Where-Object { $_.Name -ne 'harness.ps1' }) {
+        Write-Host "== scenario: $($s.BaseName)"
+        & $s.FullName
+        if ($LASTEXITCODE -ne 0) { $failed += $s.BaseName }
+    }
 }
 
 if ($failed.Count) {

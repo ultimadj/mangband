@@ -346,6 +346,7 @@
     <ClCompile Include="..\..\src\server\melee1.c" />
     <ClCompile Include="..\..\src\server\melee2.c" />
     <ClCompile Include="..\..\src\server\mule.c" />
+    <ClCompile Include="..\..\src\server\test-hooks.c" />
     <ClCompile Include="..\..\src\server\monster1.c" />
     <ClCompile Include="..\..\src\server\monster2.c" />
     <ClCompile Include="..\..\src\common\net-basics.c" />

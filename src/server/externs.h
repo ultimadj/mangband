@@ -178,6 +178,7 @@ extern s32b cfg_retire_timer;
 extern bool cfg_random_artifacts;
 extern s16b cfg_preserve_artifacts;
 extern bool cfg_ironman;
+extern bool cfg_test_commands;
 extern s32b cfg_mule_travel_base, cfg_mule_travel_level, cfg_mule_town_time, cfg_mule_time_scale;
 extern s32b cfg_mule_ambush, cfg_mule_ambush_max, cfg_mule_death, cfg_mule_price[MULE_KINDS];
 extern bool cfg_more_towns;
@@ -1018,6 +1019,9 @@ extern void do_cmd_mule_pouch_target(player_type *p_ptr, int gold);
 extern void do_cmd_mule_take_supplies(player_type *p_ptr);
 extern bool mule_autoloot(player_type *p_ptr, object_type *o_ptr);
 extern void mule_second(player_type *p_ptr);
+
+/* test-hooks.c */
+extern bool test_command(connection_type *ct, player_type *p_ptr, cptr text);
 
 /* store.c */
 extern s32b store_mule_offer(player_type *p_ptr, int st, object_type *o_ptr);

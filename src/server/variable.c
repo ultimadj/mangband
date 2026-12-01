@@ -192,6 +192,7 @@ s32b cfg_retire_timer = -1;
 bool cfg_ironman = 0;
 
 /* Pack mule (mule.c) */
+bool cfg_test_commands = FALSE;	/* "/test ..." chat for automated tests (test-hooks.c); never on a live server */
 s32b cfg_mule_travel_base = 30;	/* Seconds each way, plus ... */
 s32b cfg_mule_travel_level = 3;	/* ... this per dungeon level */
 s32b cfg_mule_town_time = 60;	/* Seconds in town */

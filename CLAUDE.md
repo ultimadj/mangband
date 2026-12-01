@@ -37,7 +37,9 @@ powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1 -NoSmoke  # unit te
 ```
 
 Build the server first: the smoke test runs `mangband.exe` on port 18396
-with its own save folder. Every behaviour change gets a test named after
+with its own save folder. Scenarios (`tests/scenario`) play a character on real levels on a throwaway
+server with `TEST_COMMANDS = true`; use them to check how features behave in
+the dungeon (see `tests/README.md`). Every behaviour change gets a test named after
 the behaviour (see `tests/README.md`).
 
 ## Versions

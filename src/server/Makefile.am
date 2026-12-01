@@ -9,7 +9,7 @@ mangband_SOURCES = \
 		src/server/control.c src/server/dungeon.c src/server/files.c \
 		src/server/generate.c src/server/init1.c src/server/init2.c \
 		src/server/load2.c src/server/main.c src/server/melee1.c \
-		src/server/melee2.c src/server/mule.c src/server/monster1.c src/server/monster2.c \
+		src/server/melee2.c src/server/mule.c src/server/test-hooks.c src/server/monster1.c src/server/monster2.c \
 		src/server/net-server.c \
 		src/server/obj-info.c src/server/object1.c src/server/object2.c \
 		src/server/randart.c \
